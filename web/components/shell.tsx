@@ -20,7 +20,6 @@ export type ShellActive =
   | "dashboard"
   | "transactions"
   | "insights"
-  | "solana-import"
   | "budget"
   | "goals"
   | "settings"
