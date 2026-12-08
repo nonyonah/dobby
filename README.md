@@ -44,7 +44,7 @@ shadcn/ui primitives on Base UI, Recharts, Phosphor icons, and Motion.
 
 | Route | Page |
 |---|---|
-| `/` | Landing — hero, features and footer, free with no pricing or trial (public; signed-in users redirect to `/app`) |
+| `/` | Landing — hero, features and footer (public; signed-in users redirect to `/app`) |
 | `/app` | Dashboard — income vs expenses, budget snapshot, recent transactions, tax insights, needs-attention queue |
 | `/transactions` | Searchable, sortable, filterable transaction table with bulk export/delete, detail drawer, and edit/import flows |
 | `/budget` | Per-category budgets (fixed or % of income) with progress tracking, donut summary, and a detail drawer (monthly bars, tracked-source split, transactions) |

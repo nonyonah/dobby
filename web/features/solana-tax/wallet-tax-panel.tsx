@@ -46,12 +46,6 @@ export function WalletTaxPanel({ walletId }: { walletId: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setData(null);
-    setOverrides({});
-    setInputs({});
-    setTaxEstimate(null);
 
     void api
       .get<{ data: SolanaTaxResult }>(`/v1/solana-tax/${walletId}`, { timeoutMs: 90_000 })

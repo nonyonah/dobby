@@ -8,7 +8,6 @@ import { GoalsIcon, PlusIcon, UploadIcon, WalletIcon } from "./icons";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { SidebarTrigger } from "./ui/sidebar";
 import { GetStarted } from "@/components/onboarding/get-started";
-import { TrialPill } from "@/components/trial-pill";
 import { FEATURES } from "@/lib/features";
 
 import { Button } from "./ui/button";
@@ -47,7 +46,6 @@ export function TopBar({
               are the same decision, so they sit together: a countdown floating
               on the dashboard told people they had time without ever saying how
               to get the thing it was counting down to. */}
-          <TrialPill />
           <GetStarted />
 
           <DropdownMenu>

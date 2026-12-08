@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AlertIcon, ArrowRightIcon, BriefcaseIcon, CancelIcon, CloudCheckIcon, CloudDownloadIcon, LinkIcon, WalletIcon } from "@hugeicons/core-free-icons";
@@ -11,7 +11,6 @@ import { cn } from "cn";
 import { ColorSelect } from "@/components/ui/color-select";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ACCENT_COLORS, ACCENT_STORAGE_KEY, DEFAULT_ACCENT, applyAccentColor, readStoredAccent, withoutTransitions, type AccentColor } from "@/lib/theme";
@@ -20,14 +19,12 @@ import { TutorialToggle, useTutorial } from "@/components/tutorial/tutorial-prov
 import { readStoredCurrency, setAppCurrency, writeStoredCurrency } from "@/lib/format";
 import { useApi } from "@/hooks/use-api";
 import { toast } from "@/components/ui/toast";
-import { FEATURES, FREE_WALLET_LIMIT } from "@/lib/features";
+import { FEATURES } from "@/lib/features";
 import { BILLING_COUNTRIES, COUNTRY_OPTIONS, CURRENCIES, CURRENCY_OPTIONS, TAX_JURISDICTION_OPTIONS, TAX_JURISDICTIONS } from "@/lib/countries";
 import { ChainLogo, chainLabel } from "@/components/ui/chain-logo";
 import { usePlan } from "@/components/plan-provider";
-import { useUpgrade } from "@/components/upgrade";
 import { WalletConnectModal } from "./wallet-connect-modal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { trialLength } from "@/lib/trial";
 
 // Shadow-as-border: a transparent ring reads as a 1px edge without a hard
 // border colour. Dark mode swaps to a single white ring, because layered black
@@ -38,9 +35,6 @@ const controlClass = "h-8 w-full rounded-md border-line bg-card px-2.5 text-[13p
 // reserves, which read as a half-empty button.
 const selectClass = `${controlClass} pr-8 text-foreground`;
 const rowClass = "flex min-h-15 flex-col items-start justify-between gap-3 px-0 py-3.5 sm:flex-row sm:items-center sm:gap-6";
-
-const formatDate = (value: string | null | undefined) =>
-  value ? new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
 
 /**
  * `tourId` marks a section for the product tour.
@@ -392,18 +386,9 @@ export function SettingsPage() {
   const api = useApi();
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
-  const { isPro, me, loading: planLoading, refresh: refreshPlan } = usePlan();
+  const { me, loading: planLoading, refresh: refreshPlan } = usePlan();
   const [fullName, setFullName] = useState("");
-  const { openCheckout, busy: checkoutBusy, refreshOptions } = useUpgrade();
   const { enabled: tutorialEnabled, reset: resetTutorialAndRun } = useTutorial();
-  // The free tier still tracks one wallet, so "Connect" is available to
-  // everyone — the API is the authority on the limit, and upgrading is what
-  // lifts it.
-  // `isPro` is deliberately false until the plan resolves, so gating on it
-  // alone showed "Upgrade" to a trial user for the moment the read took —
-  // offering them a purchase they did not need, on a screen they were already
-  // entitled to use. Wait for the plan before deciding anything about it.
-  const walletLimitReached = !planLoading && !isPro && wallets.length >= FREE_WALLET_LIMIT;
 
   // Prefills come from the shared /v1/me payload (PlanProvider), so this page
   // never issues its own profile request. The payload lands after mount, so
@@ -672,10 +657,6 @@ export function SettingsPage() {
   };
 
   const connectProvider = async (provider: string) => {
-    if (!isPro) {
-      openCheckout();
-      return;
-    }
     setConnectingProvider(provider);
     // Open synchronously inside the click handler so popup blockers allow it.
     const popup = window.open("about:blank", "dobby-connect", "width=520,height=680");
@@ -684,7 +665,7 @@ export function SettingsPage() {
       if (popup && !popup.closed) {
         popup.location.href = response.data.redirectUrl;
       } else {
-        window.location.href = response.data.redirectUrl;
+        window.location.assign(response.data.redirectUrl);
         return;
       }
       for (let attempt = 0; attempt < 40; attempt++) {
@@ -766,7 +747,6 @@ export function SettingsPage() {
       // form from that payload on mount. Without this the next visit to Settings
       // hydrated from the pre-save profile and put every control back.
       refreshPlan();
-      refreshOptions();
       toast.success("Settings saved");
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -796,7 +776,7 @@ export function SettingsPage() {
             <Row label="Full name" description="The name shown on your Dobby workspace."><TextField id="full-name" label="Full name" value={fullName} onChange={setFullName} /></Row>
             )}
             <Row label="Email address" description="Used for account messages and notifications. Managed by your sign-in provider."><TextField id="profile-email" label="Email address" value={user?.primaryEmailAddress?.emailAddress ?? me?.email ?? ""} readOnly type="email" /></Row>
-            <Row label="Country" description="Sets your currency and which payment options you see at checkout."><SelectField id="country" label="Country" value={country} onValueChange={(value) => { const next = value ?? "nigeria"; setCountry(next); /* Applying straight away keeps Currency in step with Country instead of waiting for Save and leaving the two controls disagreeing. The currency comes from the billing-country table so the two cannot drift apart. */ const match = BILLING_COUNTRIES.find((entry) => entry.value === next); if (match) handleCurrencyChange(match.currency.toLowerCase()); }} options={COUNTRY_OPTIONS} /></Row>
+            <Row label="Country" description="Sets your currency and regional defaults."><SelectField id="country" label="Country" value={country} onValueChange={(value) => { const next = value ?? "nigeria"; setCountry(next); /* Applying straight away keeps Currency in step with Country instead of waiting for Save and leaving the two controls disagreeing. The currency comes from the billing-country table so the two cannot drift apart. */ const match = BILLING_COUNTRIES.find((entry) => entry.value === next); if (match) handleCurrencyChange(match.currency.toLowerCase()); }} options={COUNTRY_OPTIONS} /></Row>
           </Section>
 
           <Section label="Connections" tourId="settings-connections">
@@ -828,9 +808,9 @@ export function SettingsPage() {
             )}
             {wallets.length > 0 ? (
               <Row
-                label={<span className="flex items-start gap-2.5"><span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary"><HugeiconsIcon icon={WalletIcon} size={16}  /></span><span><span className="block">Add another wallet</span><span className="mt-0.5 block text-[12px] font-medium leading-4 text-muted-foreground">{walletLimitReached ? `The free tier tracks ${FREE_WALLET_LIMIT} wallet. Upgrade to track them all.` : "Base address with a custom color"}</span></span></span>}
+                label={<span className="flex items-start gap-2.5"><span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary"><HugeiconsIcon icon={WalletIcon} size={16}  /></span><span><span className="block">Add another wallet</span><span className="mt-0.5 block text-[12px] font-medium leading-4 text-muted-foreground">Base or Solana address with a custom color</span></span></span>}
               >
-                <Button variant={walletLimitReached ? "primary" : "secondary"} size="small" onClick={() => (walletLimitReached ? openCheckout() : setWalletModalOpen(true))}>{walletLimitReached ? "Upgrade" : "Connect"}</Button>
+                <Button variant="secondary" size="small" onClick={() => setWalletModalOpen(true)}>Connect</Button>
               </Row>
             ) : null}
             <Row label={<span className="flex items-start gap-2.5"><span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-secondary"><HugeiconsIcon icon={BriefcaseIcon} size={16}  /></span><span><span className="block">Bank</span><span className="mt-0.5 block text-[12px] font-medium leading-4 text-muted-foreground">Bank connections are planned for a future release.</span></span></span>}><Button variant="secondary" size="small" disabled>Coming soon</Button></Row>
@@ -947,15 +927,7 @@ export function SettingsPage() {
               label="Monthly tax reminders"
               description="A monthly email with your estimate and outstanding documents."
             >
-              {/* Same rule as the wallet: never show the upgrade while the plan
-                  is still being read. */}
-              {planLoading ? (
-                <span className="inline-flex w-fit items-center rounded-full border border-line bg-secondary px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Checking your plan…</span>
-              ) : isPro ? (
-                <span className="inline-flex w-fit items-center rounded-full border border-line bg-secondary px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Included</span>
-              ) : (
-                <Button variant="secondary" size="small" disabled={checkoutBusy} onClick={() => openCheckout()}>Upgrade</Button>
-              )}
+              <span className="inline-flex w-fit items-center rounded-full border border-line bg-secondary px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Included</span>
             </Row>
           </Section>
 

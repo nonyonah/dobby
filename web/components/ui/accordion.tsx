@@ -32,7 +32,7 @@ export function AccordionTrigger({
     <AccordionPrimitive.Header className="flex">
       <AccordionPrimitive.Trigger
         className={cn(
-          "flex flex-1 cursor-pointer items-center justify-between gap-4 rounded-[4px] py-4 text-left font-medium text-sm outline-none transition-all disabled:pointer-events-none disabled:opacity-64",
+          "flex flex-1 cursor-pointer items-center justify-between gap-4 rounded-[4px] py-4 text-left font-medium text-sm outline-none transition-colors duration-150 ease-[var(--ease-out)] disabled:pointer-events-none disabled:opacity-64",
           className,
         )}
         data-slot="accordion-trigger"

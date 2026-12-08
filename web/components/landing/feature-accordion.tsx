@@ -23,7 +23,7 @@ const ITEMS = [
   },
   {
     title: "One view of your whole financial life",
-    body: "Stablecoin wallets tracked in real time — unlimited and free. Bank accounts coming soon.",
+    body: "Stablecoin wallets tracked in real time — unlimited. Bank accounts coming soon.",
     image: "/image-card/one-view-financial-life.jpeg",
   },
   {

@@ -7,7 +7,6 @@ import { SidebarProvider } from "./ui/sidebar";
 import { readStoredCurrency, writeStoredCurrency } from "@/lib/format";
 import { usePlan } from "./plan-provider";
 import { QuickCreateModals } from "./quick-create-modals";
-import { TrialExpiredBanner } from "./upgrade";
 
 const SIDEBAR_KEY = "rift-sidebar-collapsed";
 
@@ -106,7 +105,6 @@ export function Shell({ title, active, children }: ShellProps) {
       <div className={`min-h-0 min-w-0 flex-1 overflow-hidden ${collapsed ? "p-2" : "py-2 pr-2 pl-0 md:pl-1"}`}>
         <main className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-background shadow-none">
           <TopBar title={title} onCreate={setQuickCreate} />
-          <TrialExpiredBanner />
           {/* Tagged so a modal drawer can lock *this* element. The app scrolls a
               div rather than the document, so Base UI's own scroll lock — which
               targets the body — has nothing to act on, and the page kept

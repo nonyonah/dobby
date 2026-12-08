@@ -20,7 +20,7 @@ export function EntFeedbackProvider({ children }: { children: React.ReactNode })
     script.id = SCRIPT_ID;
     script.src = `${ORIGIN}/widget.js`;
     script.async = true;
-    script.dataset.project = "rift-labs";
+    script.dataset.project = "dobby";
     script.dataset.board = "product";
     script.dataset.theme = "system";
     document.body.appendChild(script);
