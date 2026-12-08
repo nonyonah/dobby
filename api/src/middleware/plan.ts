@@ -1,6 +1,6 @@
 import { prisma } from "../lib/prisma.js";
 import { AppError } from "./errors.js";
-import { TRIAL_DAYS, entitlementSelect, getEntitlement, type EntitlementRow } from "../lib/entitlement.js";
+import { TRIAL_DAYS, entitlementSelect, getAccess, type EntitlementRow } from "../lib/entitlement.js";
 
 export { TRIAL_DAYS, trialWindowFrom } from "../lib/entitlement.js";
 
@@ -26,7 +26,7 @@ export async function loadEffectivePlan(
   clerkId: string,
 ): Promise<{ plan: EffectivePlan; trialStartedAt: Date | null; trialEndsAt: Date | null }> {
   const user = await prisma.user.findUnique({ where: { clerkId }, select: entitlementSelect });
-  const entitlement = getEntitlement(user);
+  const entitlement = getAccess(user);
   return {
     plan: entitlement.isPro ? (entitlement.status === "trial" ? "TRIAL" : "ACTIVE") : "EXPIRED",
     trialStartedAt: user?.trialStartedAt ?? null,
@@ -55,7 +55,7 @@ export function walletLimitApplies(entitlement: { isPro: boolean }): boolean {
  * test that reimplemented the gate, which passes whether or not it is right.
  */
 export function assertWalletCapacityFor(user: EntitlementRow, existing: number): void {
-  if (!walletLimitApplies(getEntitlement(user))) return;
+  if (!walletLimitApplies(getAccess(user))) return;
   if (existing < FREE_WALLET_LIMIT) return;
   throw new AppError(
     402,
@@ -104,7 +104,7 @@ export async function assertPro(userId: string | undefined, feature: string): Pr
     throw new AppError(401, "Authentication is required.", "UNAUTHENTICATED");
   }
 
-  if (getEntitlement(user).isPro) return;
+  if (getAccess(user).isPro) return;
 
   // Never started a trial: the trial begins the first time someone reaches for
   // a Pro feature, so this is the moment to offer it. Deliberately a different

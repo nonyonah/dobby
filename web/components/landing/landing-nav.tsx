@@ -11,7 +11,6 @@ import { ThemeToggleButton } from "@/components/theme-control";
 const LINKS = [
   { href: "/", label: "Home" },
   { href: "#features", label: "Features" },
-  { href: "#pricing", label: "Pricing" },
 ];
 
 /**

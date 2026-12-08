@@ -57,6 +57,30 @@ export type EntitlementRow = {
 export const TRIAL_DAYS = 7;
 
 /**
+ * Dobby is free: every feature that used to sit behind the Pro paywall is open
+ * to every account. Kept as a switch rather than deleting the gate machinery so
+ * paid access can be turned back on without reconstructing entitlement logic.
+ *
+ * `getEntitlement` stays pure and keeps answering the commercial question ("is
+ * this account paid?") for billing reports and tests. Gates call
+ * `getAccess`, which applies this flag.
+ */
+export const FREE_ACCESS = true;
+
+/** The entitlement every feature gate should use. */
+export function getAccess(user: EntitlementRow | null, now: Date = new Date()): Entitlement {
+  const base = getEntitlement(user, now);
+  if (!FREE_ACCESS) return base;
+  return {
+    isPro: true,
+    status: "pro",
+    trialStarted: base.trialStarted,
+    trialDaysLeft: null,
+    trialEndsAt: null,
+  };
+}
+
+/**
  * Documents Composio may fetch while an account is on trial.
  *
  * Cost control, not entitlement: every email pulled is a per-document charge we

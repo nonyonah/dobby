@@ -1,7 +1,7 @@
 import { prisma } from "../lib/prisma.js";
 import { mailConfigured, sendMonthlyTaxNotification } from "../lib/mailer.js";
 import { getTaxRules } from "../tax/registry.js";
-import { getEntitlement } from "../lib/entitlement.js";
+import { getAccess } from "../lib/entitlement.js";
 
 /**
  * Monthly tax reminder.
@@ -24,7 +24,7 @@ export async function runMonthlyTaxReminder(now = new Date()) {
     include: { owner: true, checklistItems: true },
   });
   const monthMark = now.getMonth() + 1;
-  const candidates = profiles.filter((profile) => profile.owner.email && getEntitlement(profile.owner, now).isPro);
+  const candidates = profiles.filter((profile) => profile.owner.email && getAccess(profile.owner, now).isPro);
   if (candidates.length === 0) return { sent: 0 };
 
   const alreadySent = await prisma.reminderLog.findMany({

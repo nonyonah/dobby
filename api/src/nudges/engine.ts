@@ -20,7 +20,7 @@ import { logger } from "../lib/logger.js";
 import { appUrl } from "../emails/links.js";
 import { sendNudgeEmail } from "../emails/templates/nudge.js";
 import { sendWinBack } from "../lib/mailer.js";
-import { LIVE_SUBSCRIPTION_STATUSES, entitlementSelect, getEntitlement, type EntitlementRow } from "../lib/entitlement.js";
+import { LIVE_SUBSCRIPTION_STATUSES, entitlementSelect, getAccess, type EntitlementRow } from "../lib/entitlement.js";
 import { NUDGE_RULES } from "./config.js";
 import { taxCountryForJurisdiction } from "../tax/registry.js";
 import { getTaxRules } from "../tax/registry.js";
@@ -135,7 +135,7 @@ export type NudgeUserRow = {
  * have sent and vice versa. One builder, one answer.
  */
 export async function buildContext(user: NudgeUserRow, factCache: Map<string, NudgeFacts>, now: Date): Promise<NudgeContext> {
-  const entitlement = getEntitlement(user, now);
+  const entitlement = getAccess(user, now);
 
   // One-time access is `planExpiresAt`, and only counts while there is no live
   // subscription — otherwise a customer who subscribes after buying a term

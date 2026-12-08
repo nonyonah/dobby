@@ -3,7 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
-import { TRIAL_DAYS, entitlementSelect, getEntitlement } from "../lib/entitlement.js";
+import { TRIAL_DAYS, entitlementSelect, getAccess } from "../lib/entitlement.js";
 import { taxCountryForJurisdiction } from "../tax/registry.js";
 import { DEFAULT_CATEGORIES, LEGACY_CATEGORY_RENAMES } from "../lib/default-categories.js";
 import { logger } from "../lib/logger.js";
@@ -74,8 +74,8 @@ meRouter.get("/", async (req, res) => {
 
   // Entitlement is computed, never written back. Persisting the answer here
   // meant a read could downgrade an account — and it had no reason to, since
-  // `getEntitlement` already accounts for the passage of time on every call.
-  const entitlement = getEntitlement(
+  // `getAccess` already accounts for the passage of time on every call.
+  const entitlement = getAccess(
     await prisma.user.findUnique({ where: { clerkId }, select: entitlementSelect }),
   );
 

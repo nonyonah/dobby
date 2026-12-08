@@ -22,7 +22,7 @@
 import { prisma } from "../lib/prisma.js";
 import { logger } from "../lib/logger.js";
 import { runEmailSync, syncColumns } from "../emails/sync.js";
-import { entitlementSelect, getEntitlement } from "../lib/entitlement.js";
+import { entitlementSelect, getAccess } from "../lib/entitlement.js";
 import type { EmailProvider } from "../emails/providers.js";
 
 /**
@@ -66,7 +66,7 @@ export async function runDailyEmailSyncs(now = new Date()): Promise<DailySyncRes
     select: { clerkId: true, ...entitlementSelect },
   });
   const entitled = new Set(
-    owners.filter((owner) => getEntitlement(owner).isPro).map((owner) => owner.clerkId),
+    owners.filter((owner) => getAccess(owner).isPro).map((owner) => owner.clerkId),
   );
 
   for (const connection of connections) {

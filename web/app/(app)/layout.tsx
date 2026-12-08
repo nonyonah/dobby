@@ -3,7 +3,6 @@ import { AppShell } from "@/components/app-shell";
 import { PlanProvider } from "@/components/plan-provider";
 import { OnboardingGate } from "@/components/onboarding/onboarding-gate";
 import { UpgradeProvider } from "@/components/upgrade";
-import { UserbackIdentify } from "@/components/userback";
 import { TutorialProvider } from "@/components/tutorial/tutorial-provider";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -15,8 +14,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <TutorialProvider>
       <OnboardingGate>
         <UpgradeProvider>
-          {/* Route-level usage only, and only after consent. */}
-          <UserbackIdentify />
           <AppShell>{children}</AppShell>
         </UpgradeProvider>
       </OnboardingGate>
