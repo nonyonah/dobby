@@ -198,12 +198,12 @@
   --color-info-soft: var(--info-soft);
   --color-info-soft-foreground: var(--info-soft-foreground);
 
-  --font-sans: var(--font-google-sans);
+  --font-sans: var(--font-allo);
   /* Deliberately the same family, as before. The `mono` class on the money
      figures is really "tabular numerals in the UI font", not a code font —
      switching this to an actual monospace would change every amount in the app.
      The distinction that matters there is `tabular-nums`, not the typeface. */
-  --font-mono: var(--font-google-sans);
+  --font-mono: var(--font-allo);
   /* coss heads Dialog/AlertDialog titles and <h*> with this; we keep the same family. */
   --font-heading: var(--font-sans);
 

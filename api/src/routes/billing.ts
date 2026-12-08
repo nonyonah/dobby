@@ -10,7 +10,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { logger } from "../lib/logger.js";
 import { SUBSCRIPTION_PRICE_ANCHORS, bachsFetch, billingConfigured, cancelProSubscription, createOneTimeCheckout, createPortalSession, createProCheckout, logMissingPaymentMethods, retrieveSubscriptionOrNull, verifyBachsSignature, warnIfOneTimeUnavailable, type BillingInterval, type PlanPrice, type SubscriptionState } from "../lib/bachs.js";
 import { loadEffectivePlan } from "../middleware/plan.js";
-import { entitlementSelect, getEntitlement, trialWindowFrom, type EntitlementRow } from "../lib/entitlement.js";
+import { entitlementSelect, getAccess, trialWindowFrom, type EntitlementRow } from "../lib/entitlement.js";
 import { TRIAL_CONVERTED, TRIAL_STARTED, recordTrialEvent } from "../billing/trial-events.js";
 import { notifyTrialStarted } from "../lib/mailer.js";
 import { sendTrialAlert } from "../lib/mailer.js";
@@ -101,7 +101,7 @@ async function applySubscription(data: SubscriptionData, eventType: string) {
   // own state, so replaying the same event twice lands on the same row. The
   // entitlement is re-read afterwards rather than recomputed here, so a replay
   // cannot hand out a second trial.
-  const entitlement = getEntitlement(
+  const entitlement = getAccess(
     await prisma.user.findUnique({ where: { clerkId: user.clerkId }, select: entitlementSelect }),
   );
   logger.info({ clerkId: user.clerkId, eventType, status, plan, isPro: entitlement.isPro }, "bachs subscription applied");
@@ -115,7 +115,7 @@ function statusForSubscription(user: EntitlementRow, status: string) {
   if (status === "canceled") return "canceled" as const;
   if (status === "unpaid") return "past_due" as const;
   // A payment that came through always outranks whatever the stored value was:
-  // the customer has money in, and `getEntitlement` decides access from that.
+  // the customer has money in, and `getAccess` decides access from that.
   return "pro" as const;
 }
 
@@ -131,7 +131,7 @@ async function cancelSubscription(data: SubscriptionData) {
     data: {
       // A cancel stops the subscription; it does not touch a trial window the
       // user started themselves, so `planStatus` records the subscription and
-      // `getEntitlement` still answers from the trial if one is running.
+      // `getAccess` still answers from the trial if one is running.
       planStatus: data.cancel_at_period_end ? "pro" : "canceled",
       bachsSubscriptionStatus: "canceled",
       // Mirrors how it actually ended. Hard-coding true here made an
@@ -255,7 +255,7 @@ async function dispatchWebhook(type: string, data: SubscriptionData & OneTimeEve
     case "invoice.payment_failed":
     case "collection.failed":
       // Renewal outcomes. `customer.subscription.updated` carries the
-      // resulting status and is what `getEntitlement` reads, so there is nothing
+      // resulting status and is what `getAccess` reads, so there is nothing
       // to grant or revoke here — but a failure is worth a line in the log.
       logger.info({ eventId, eventType: type, subscriptionId: data_.subscription_id }, "invoice event logged");
       return;
@@ -428,7 +428,7 @@ billingRouter.get("/", async (req, res) => {
     select: { amount: true, currency: true, shortfall: true, createdAt: true, txRef: true },
   });
 
-  const entitlement = getEntitlement(user);
+  const entitlement = getAccess(user);
   res.json({
     data: {
       // Sent as-is so the client renders the server's answer rather than
@@ -534,7 +534,7 @@ billingRouter.post("/trial", async (req, res) => {
   // Refuses rather than restarting: a second call must never hand out a fresh
   // window, including from a retry after a network failure.
   if (user.trialStartedAt) {
-    const entitlement = getEntitlement(user);
+    const entitlement = getAccess(user);
     res.json({ data: { started: false, reason: "ALREADY_STARTED" as const, entitlement } });
     return;
   }
@@ -566,7 +566,7 @@ billingRouter.post("/trial", async (req, res) => {
     select: entitlementSelect,
   });
 
-  const entitlement = getEntitlement({ ...user, trialStartedAt, trialEndsAt, planStatus: "trial" });
+  const entitlement = getAccess({ ...user, trialStartedAt, trialEndsAt, planStatus: "trial" });
   // Recorded after the write has landed, and never allowed to fail the request:
   // this is a measurement of a trial that has already been granted.
   await recordTrialEvent(clerkId, TRIAL_STARTED, {
@@ -609,7 +609,7 @@ billingRouter.post("/checkout", async (req, res) => {
   // subscription. Two checkouts means two renewals, and the second one charges a
   // card the customer never expected to be charged again.
   const existing = await prisma.user.findUnique({ where: { clerkId }, select: { ...entitlementSelect, bachsCustomerId: true } });
-  const entitlement = getEntitlement(existing);
+  const entitlement = getAccess(existing);
   const status = existing?.bachsSubscriptionStatus ?? "";
   const alreadyPaying =
     (status === "active" || status === "past_due" || status === "trialing") &&

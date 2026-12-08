@@ -3,9 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { LandingNav } from "@/components/landing/landing-nav";
-import { TrialBanner } from "@/components/landing/trial-banner";
 import { BrandLogo } from "@/components/ui/brand-logo";
-import { PricingCard } from "@/components/landing/pricing-card";
 import { FeatureAccordion } from "@/components/landing/feature-accordion";
 import { Reveal } from "@/components/landing/reveal";
 import { XIcon } from "@/components/icons";
@@ -22,8 +20,8 @@ export const metadata: Metadata = {
  * template's look (oversized display headline, eyebrow labels, hairline
  * grid, quiet neutral surfaces) is reproduced on the Rift Labs token system
  * instead of its palette, so the page and the app it advertises read as one
- * product. No FAQ/accordion per product decision; a single Pro plan, told
- * in three cards rather than three tiers.
+ * product. No FAQ/accordion per product decision: every feature is free, so
+ * there is no plan picker to show.
  */
 
 /* ————————————————————————————————————————————————————————————— */
@@ -130,9 +128,9 @@ function Hero() {
             Bookkeeping that keeps your records in order and tells you exactly where you stand for tax season. No spreadsheets, no scramble in March.
           </p>
           <div className="mt-5">
-            <PrimaryCta href="/sign-up">Start free trial</PrimaryCta>
+            <PrimaryCta href="/sign-up">Get started free</PrimaryCta>
           </div>
-          <p className="m-0 mt-3 text-[12px] text-faint">No card required — cancel anytime during the trial.</p>
+          <p className="m-0 mt-3 text-[12px] text-faint">Free to use — no card, no trial, no paywall.</p>
         </Reveal>
         {/* Product frame: the real dashboard is the hero image — one
           screenshot per theme, so light and dark each match the page. */}
@@ -205,32 +203,6 @@ function Features() {
 /* Shared primitives                                              */
 /* ————————————————————————————————————————————————————————————— */
 
-function Pricing() {
-  return (
-    <section id="pricing">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-5 sm:gap-12 sm:px-[60px] py-12 sm:py-16">
-        <Reveal delay={0.1} className="flex h-auto w-full sm:h-[151.5px] sm:w-[480px] flex-col items-start gap-4 text-left">
-          <p className="m-0 text-[14px] font-normal text-faint">Transparent pricing</p>
-          <h2 className="m-0 w-full text-[28px] font-normal sm:text-[38px] leading-[1.15] tracking-[-0.02em] text-foreground">
-            Try everything, free for 7 days
-          </h2>
-          <p className="m-0 w-full text-pretty text-[14px] font-normal sm:text-[16px] leading-relaxed text-muted-foreground">
-            No card required. See exactly what it's like to never scramble for your records again.
-          </p>
-        </Reveal>
-        <Reveal delay={0.2}>
-          <PricingCard />
-        </Reveal>
-        <p className="m-0 text-center text-[12px] text-faint">
-          Pay by card, billed in your local currency inside checkout. Dobby Pro starts with a 7-day free
-          trial. When a subscription ends, your ledger and history stay exactly as they are — the workspace
-          goes view-only, nothing is deleted.
-        </p>
-      </div>
-    </section>
-  );
-}
-
 /* ————————————————————————————————————————————————————————————— */
 /* Page                                                           */
 /* ————————————————————————————————————————————————————————————— */
@@ -248,12 +220,10 @@ export default async function LandingPage() {
     // classes are all tokens, light mode ended up painting dark text onto that
     // forced dark ground. The tokens flip with the rest of the app.
     <div id="top" className="min-h-dvh bg-background">
-      <TrialBanner />
       <LandingNav />
       <main id="main">
         <Hero />
         <Features />
-        <Pricing />
       </main>
       <footer className="min-h-[216.5px] py-12 sm:h-[216.5px] sm:py-0 bg-card">
         <Reveal className="mx-auto flex h-full w-full max-w-6xl flex-col items-start justify-center gap-8 px-5 sm:flex-row sm:items-center sm:justify-between sm:px-[60px]">
@@ -267,7 +237,6 @@ export default async function LandingPage() {
           <nav aria-label="Footer" className="flex flex-col items-start gap-3">
             <Link href="/" className="text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground">Home</Link>
             <Link href="#features" className="text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground">Features</Link>
-            <Link href="#pricing" className="text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground">Pricing</Link>
             {/* The founder's X handle, so a question can reach a person rather than
                 a shared support inbox. Opens in a new tab because a same-tab
                 navigation to x.com would strand the visitor away from the app. */}

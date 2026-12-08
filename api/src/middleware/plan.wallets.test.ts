@@ -49,10 +49,11 @@ describe("assertWalletCapacity", () => {
     await expect(assertWalletCapacity("user_1")).resolves.toBeUndefined();
   });
 
-  it("blocks a second wallet on the free tier", async () => {
+  it("allows every wallet now that Dobby is free", async () => {
+    // The paywall is off: FREE_ACCESS lifts the old one-wallet free-tier cap.
     state.user = expiredUser;
-    state.walletCount = FREE_WALLET_LIMIT;
-    await expect(assertWalletCapacity("user_1")).rejects.toMatchObject({ statusCode: 402, code: "UPGRADE_REQUIRED" });
+    state.walletCount = FREE_WALLET_LIMIT + 10;
+    await expect(assertWalletCapacity("user_1")).resolves.toBeUndefined();
   });
 
   it("does not count the wallet against a Pro account", async () => {
@@ -76,9 +77,9 @@ describe("assertWalletCapacity", () => {
     await expect(assertWalletCapacity("user_gone")).rejects.toMatchObject({ statusCode: 401 });
   });
 
-  it("says the limit in the message so the UI can explain it", async () => {
+  it("never asks a free account to upgrade", async () => {
     state.user = expiredUser;
     state.walletCount = FREE_WALLET_LIMIT;
-    await expect(assertWalletCapacity("user_1")).rejects.toThrow(new RegExp(String(FREE_WALLET_LIMIT)));
+    await expect(assertWalletCapacity("user_1")).resolves.toBeUndefined();
   });
 });

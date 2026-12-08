@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { AlertIcon, ArrowRightIcon, BriefcaseIcon, CancelIcon, CloudCheckIcon, CloudDownloadIcon, InformationCircleIcon, LinkIcon, WalletIcon } from "@hugeicons/core-free-icons";
+import { AlertIcon, ArrowRightIcon, BriefcaseIcon, CancelIcon, CloudCheckIcon, CloudDownloadIcon, LinkIcon, WalletIcon } from "@hugeicons/core-free-icons";
 import { Alert, AlertContent, AlertDescription, AlertIndicator, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
@@ -23,9 +23,8 @@ import { toast } from "@/components/ui/toast";
 import { FEATURES, FREE_WALLET_LIMIT } from "@/lib/features";
 import { BILLING_COUNTRIES, COUNTRY_OPTIONS, CURRENCIES, CURRENCY_OPTIONS, TAX_JURISDICTION_OPTIONS, TAX_JURISDICTIONS } from "@/lib/countries";
 import { ChainLogo, chainLabel } from "@/components/ui/chain-logo";
-import { deriveBillingNotice } from "@/lib/billing-notice";
 import { usePlan } from "@/components/plan-provider";
-import { StartTrialButton, useUpgrade } from "@/components/upgrade";
+import { useUpgrade } from "@/components/upgrade";
 import { WalletConnectModal } from "./wallet-connect-modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trialLength } from "@/lib/trial";
@@ -39,27 +38,6 @@ const controlClass = "h-8 w-full rounded-md border-line bg-card px-2.5 text-[13p
 // reserves, which read as a half-empty button.
 const selectClass = `${controlClass} pr-8 text-foreground`;
 const rowClass = "flex min-h-15 flex-col items-start justify-between gap-3 px-0 py-3.5 sm:flex-row sm:items-center sm:gap-6";
-
-/** Subscription summary returned by `GET /v1/billing`. */
-type BillingSubscription = {
-  id: string;
-  status?: string | null;
-  currentPeriodEnd?: string | null;
-  cancelAtPeriodEnd?: boolean | null;
-};
-
-/** One-time purchase state, as reported by the server. */
-type OneTimeState = {
-  available: boolean;
-  /** When access bought by a one-time payment runs out, if it did. */
-  paidUntil: string | null;
-  outstanding: {
-    amount: string;
-    currency: string;
-    shortfall: string | null;
-    createdAt: string;
-  } | null;
-};
 
 const formatDate = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
@@ -414,24 +392,10 @@ export function SettingsPage() {
   const api = useApi();
   const { isLoaded, isSignedIn } = useAuth();
   const { user } = useUser();
-  const { plan, isPro, trialEndsAt, me, loading: planLoading, refresh: refreshPlan } = usePlan();
-  const trialEndsOn = trialEndsAt
-    ? new Date(trialEndsAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
-    : null;
+  const { isPro, me, loading: planLoading, refresh: refreshPlan } = usePlan();
   const [fullName, setFullName] = useState("");
   const { openCheckout, busy: checkoutBusy, refreshOptions } = useUpgrade();
   const { enabled: tutorialEnabled, reset: resetTutorialAndRun } = useTutorial();
-  const [subscription, setSubscription] = useState<BillingSubscription | null>(null);
-  const [oneTime, setOneTime] = useState<OneTimeState | null>(null);
-  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const [canceling, setCanceling] = useState(false);
-  // Live subscription that has not been set to end: the plan control is then a
-  // cancel button, and only reverts to the monthly/annual picker once cancelled.
-  const subscribed = Boolean(subscription && !subscription.cancelAtPeriodEnd && subscription.status !== "canceled");
-  // Paid Pro is now a live subscription only. The clock is frozen at mount so
-  // this stays hydration-safe.
-  const [pageOpenedAt] = useState(() => Date.now());
-  const paidPro = subscribed;
   // The free tier still tracks one wallet, so "Connect" is available to
   // everyone — the API is the authority on the limit, and upgrading is what
   // lifts it.
@@ -440,38 +404,6 @@ export function SettingsPage() {
   // offering them a purchase they did not need, on a screen they were already
   // entitled to use. Wait for the plan before deciding anything about it.
   const walletLimitReached = !planLoading && !isPro && wallets.length >= FREE_WALLET_LIMIT;
-
-  const billingNotice = useMemo(
-    () =>
-      deriveBillingNotice({
-        plan,
-        trialEndsAt,
-        subscription,
-        now: pageOpenedAt,
-        formatDate,
-      }),
-    [plan, trialEndsAt, subscription, pageOpenedAt],
-  );
-
-  // Cancelling stops the next renewal only: Bachs keeps Pro running until the
-  // period already paid for ends, then sends the webhook that downgrades us.
-  const cancelSubscription = async () => {
-    setCanceling(true);
-    try {
-      const response = await api.post<{ data: { cancelAtPeriodEnd?: boolean; currentPeriodEnd?: string | null } }>("/v1/billing/cancel", {});
-      setSubscription((current) => (current ? { ...current, ...response.data } : current));
-      refreshPlan();
-      const until = formatDate(response.data.currentPeriodEnd);
-      // An immediate cancel clears the period, so there is normally no date to
-      // quote; the trial end is the only thing worth stating.
-      toast.success(until ? `Subscription canceled — Pro stays on until ${until}.` : "Subscription canceled — it will not renew.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not cancel your subscription.");
-    } finally {
-      setCanceling(false);
-      setCancelConfirmOpen(false);
-    }
-  };
 
   // Prefills come from the shared /v1/me payload (PlanProvider), so this page
   // never issues its own profile request. The payload lands after mount, so
@@ -660,13 +592,12 @@ export function SettingsPage() {
     let cancelled = false;
     const load = async () => {
       // Everything below is independent — fetch it in one round trip.
-      const [walletResult, providerResult, duplicateResult, lockedResult, jobResult, billingResult] = await Promise.allSettled([
+      const [walletResult, providerResult, duplicateResult, lockedResult, jobResult] = await Promise.allSettled([
         api.get<{ data: Array<{ id: string; chain: string; address: string; displayName: string; color: string }> }>("/v1/wallets"),
         api.get<{ data: Array<{ provider: string; status: string; live: boolean }> }>("/v1/integrations"),
         api.get<{ data: EmailImportRow[] }>("/v1/emails/imports?status=duplicate&take=25"),
         api.get<{ data: EmailImportRow[] }>("/v1/emails/imports?status=failed&take=25"),
         api.get<{ data: Array<SyncJob & { provider: string; id: string }> }>("/v1/emails/sync"),
-        api.get<{ data: { subscription: BillingSubscription | null; oneTime?: OneTimeState } }>("/v1/billing"),
       ]);
       if (cancelled) return;
 
@@ -682,11 +613,6 @@ export function SettingsPage() {
 
       if (duplicateResult.status === "fulfilled") setDuplicateEmails(duplicateResult.value.data);
       if (lockedResult.status === "fulfilled") setLockedEmails(lockedResult.value.data);
-      if (billingResult.status === "fulfilled") {
-        setSubscription(billingResult.value.data.subscription ?? null);
-        setOneTime(billingResult.value.data.oneTime ?? null);
-      }
-
       if (jobResult.status === "fulfilled") {
         const latestByProvider = new Map<string, SyncJob & { provider: string; id: string }>();
         for (const job of jobResult.value.data) if (!latestByProvider.has(job.provider)) latestByProvider.set(job.provider, job);
@@ -1019,14 +945,14 @@ export function SettingsPage() {
             <Toggle label="Import completed" description="Get notified when a statement has finished processing." />
             <Row
               label="Monthly tax reminders"
-              description={planLoading || isPro ? "Included in your plan — a monthly email with your estimate and outstanding documents." : "Included with Pro — a monthly email with your estimate and outstanding documents."}
+              description="A monthly email with your estimate and outstanding documents."
             >
               {/* Same rule as the wallet: never show the upgrade while the plan
                   is still being read. */}
               {planLoading ? (
                 <span className="inline-flex w-fit items-center rounded-full border border-line bg-secondary px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Checking your plan…</span>
               ) : isPro ? (
-                <span className="inline-flex w-fit items-center rounded-full border border-line bg-secondary px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Included in Pro</span>
+                <span className="inline-flex w-fit items-center rounded-full border border-line bg-secondary px-2.5 py-1 text-[12px] font-medium text-muted-foreground">Included</span>
               ) : (
                 <Button variant="secondary" size="small" disabled={checkoutBusy} onClick={() => openCheckout()}>Upgrade</Button>
               )}
@@ -1089,118 +1015,6 @@ export function SettingsPage() {
             ) : null}
           </Section>
 
-          <Section label="Plan">
-            {/* A short crypto payment grants nothing and is not refunded, so the
-                shortfall has to be visible here — the email that announced it is
-                the only other place it appears. */}
-            {oneTime?.outstanding ? (
-              <Alert status="warning" className="mb-2">
-                <AlertIndicator>
-                  <HugeiconsIcon icon={AlertIcon} strokeWidth={2} />
-                </AlertIndicator>
-                <AlertContent>
-                  <AlertTitle>Your payment came in short</AlertTitle>
-                  <AlertDescription>
-                    {oneTime.outstanding.shortfall
-                      ? `${oneTime.outstanding.shortfall} ${oneTime.outstanding.currency} is still outstanding. `
-                      : "There is a shortfall on this payment. "}
-                    Send the remainder using the same reference and Pro starts automatically.
-                  </AlertDescription>
-                </AlertContent>
-              </Alert>
-            ) : null}
-            {billingNotice ? (
-              <Alert status={billingNotice.status}>
-                <AlertIndicator>
-                  {billingNotice.status === "danger" ? <HugeiconsIcon icon={AlertIcon} strokeWidth={2}  /> : <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2}  />}
-                </AlertIndicator>
-                <AlertContent>
-                  <AlertTitle>{billingNotice.title}</AlertTitle>
-                  <AlertDescription>{billingNotice.body}</AlertDescription>
-                </AlertContent>
-                <div className="flex shrink-0 gap-2 self-center">
-                  {/* Starting a trial and paying are different acts now, so they
-                      get different buttons. Routing "start trial" into a checkout
-                      would attach a card to something that no longer needs one. */}
-                  {billingNotice.action === "trial" ? (
-                    <StartTrialButton />
-                  ) : billingNotice.action === "renew" ? (
-                    <Button variant="primary" size="small" disabled={checkoutBusy} onClick={() => openCheckout()}>
-                      {checkoutBusy ? "Opening checkout…" : "Renew Pro"}
-                    </Button>
-                  ) : null}
-                </div>
-              </Alert>
-            ) : null}
-            {paidPro ? (
-              <Row
-                label="Dobby Pro"
-                description={
-                  subscription?.currentPeriodEnd
-                    ? `Billed through Bachs, renews ${formatDate(subscription.currentPeriodEnd)}. Cancelling keeps Pro until then — nothing is deleted.`
-                    : "Billed through Bachs. Cancelling keeps Pro until the end of the paid period — nothing is deleted."
-                }
-              >
-                <div className="flex shrink-0 gap-2">
-                  <Button variant="secondary" size="small" disabled>
-                    Subscribed
-                  </Button>
-                  <Button variant="destructive" size="small" disabled={canceling} onClick={() => setCancelConfirmOpen(true)}>
-                    {canceling ? "Canceling…" : "Cancel"}
-                  </Button>
-                </div>
-              </Row>
-            ) : (
-              <Row
-                label="Upgrade to Pro"
-                description={
-                  subscription?.cancelAtPeriodEnd
-                    ? subscription.currentPeriodEnd
-                      ? `Your subscription ends ${formatDate(subscription.currentPeriodEnd)} — pick a plan to keep Dobby Pro running.`
-                      : "Your subscription has ended — pick a plan to keep Dobby Pro running."
-                    : plan === "EXPIRED"
-                      ? `Nothing was deleted — upgrade to resume adding transactions, connections, and categorization. Both plans start with a ${trialLength()} free trial.`
-                      : plan === "TRIAL"
-                        ? `Keep every feature without interruption when your trial ends. Both plans start with a ${trialLength()} free trial.`
-                        : "Unlocks email auto-fetch, unlimited wallets, net worth, proactive flags, and monthly reminders."
-                }
-              >
-                <Button variant="primary" size="small" disabled={checkoutBusy} onClick={() => openCheckout()}>
-                  {checkoutBusy ? "Opening checkout…" : "Upgrade to Pro"}
-                </Button>
-              </Row>
-            )}
-            <Row
-              label="Current plan"
-              description={
-                oneTime?.paidUntil && !subscription
-                  ? `Dobby Pro, paid once — active until ${formatDate(oneTime.paidUntil)}. Nothing is charged automatically; you'll be reminded before it ends.`
-                  : plan === "ACTIVE"
-                  ? subscription?.currentPeriodEnd
-                    ? `Dobby Pro — email auto-fetch, unlimited wallets, net worth, proactive flags, and monthly tax reminders. Renews ${formatDate(subscription.currentPeriodEnd)}.`
-                    : "Dobby Pro — email auto-fetch, unlimited wallets, net worth, proactive flags, and monthly tax reminders."
-                  : plan === "TRIAL"
-                    ? `Free trial — every Pro feature unlocked for 7 days, no card required${trialEndsOn ? `, ending ${trialEndsOn}` : ""}.`
-                    : plan === "EXPIRED"
-                      ? "Your free trial has ended. Your ledger, history, and past insights are all still here and fully visible."
-                      : "Reading your plan…"
-              }
-            >
-              <span
-                className={`inline-flex w-fit items-center rounded-full border px-2.5 py-1 text-[12px] font-semibold ${
-                  plan === "ACTIVE"
-                    ? "border-transparent bg-primary text-primary-foreground"
-                    : plan === "TRIAL"
-                      ? "border-success/40 bg-success-soft text-success"
-                      : plan === "EXPIRED"
-                        ? "border-warning/40 bg-warning-soft text-warning"
-                        : "border-line bg-secondary text-muted-foreground"
-                }`}
-              >
-                {plan === "ACTIVE" ? "Pro" : plan === "TRIAL" ? "Trial" : plan === "EXPIRED" ? "Trial ended" : "…"}
-              </span>
-            </Row>
-          </Section>
         </div>
       </div>
       <Dialog open={lockedOpen} onOpenChange={setLockedOpen}>
@@ -1253,31 +1067,6 @@ export function SettingsPage() {
           </ul>
         </DialogContent>
       </Dialog>
-      <AlertDialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel your subscription?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {/* Says what actually happens. The old copy promised access until
-                  the period end while the request cancelled immediately, so the
-                  account stopped at once and the message looked wrong. */}
-              Your subscription ends immediately and will not renew, so the workspace goes back to view-only now.
-              {trialEndsAt ? ` Your free trial runs to ${formatDate(trialEndsAt)}, so Pro stays on until then.` : ""}
-              Nothing is deleted — your ledger, history, and insights stay exactly as they are.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={canceling}>Keep subscription</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={canceling}
-              onClick={() => void cancelSubscription()}
-            >
-              {canceling ? "Canceling…" : "Cancel subscription"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <WalletConnectModal
         open={walletModalOpen}
         onOpenChange={setWalletModalOpen}

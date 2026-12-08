@@ -31,16 +31,13 @@ describe("wallet cap", () => {
     expect(() => assertWalletCapacityFor({ ...base, bachsSubscriptionStatus: "active" }, 5)).not.toThrow();
   });
 
-  it("caps an account whose trial has lapsed", () => {
+  it("does not cap an account whose trial has lapsed, because Dobby is free", () => {
     const lapsed = { ...base, trialStartedAt: new Date(Date.now() - 9 * DAY), trialEndsAt: new Date(Date.now() - 2 * DAY) };
-    expect(() => assertWalletCapacityFor(lapsed, 1)).toThrow(/free tier/i);
-    expect(() => assertWalletCapacityFor(lapsed, 0)).not.toThrow();
+    expect(() => assertWalletCapacityFor(lapsed, 5)).not.toThrow();
   });
 
-  it("does not treat a Bachs trial subscription as a trial", () => {
-    // The trial is ours now. A subscription in `trialing` used to mean Pro by
-    // itself, which is how an account was entitled before paying anything.
-    expect(() => assertWalletCapacityFor({ ...base, bachsSubscriptionStatus: "trialing" }, 1)).toThrow(/free tier/i);
+  it("does not cap an account on a Bachs trial subscription either", () => {
+    expect(() => assertWalletCapacityFor({ ...base, bachsSubscriptionStatus: "trialing" }, 5)).not.toThrow();
   });
 });
 
