@@ -9,12 +9,22 @@ transfer history through the existing Alchemy Solana provider
 wallet connection. **Sync** writes those movements into the ledger, where the
 existing categories, budgets and tax estimates pick them up.
 
+The wallet page also shows a **tax estimate** for Solana addresses. It prices
+the last 12 months of movements at the time they happened with CoinGecko Pro:
+listed tokens through `GET /coins/{id}/market_chart/range`, long-tail tokens
+through `GET /onchain/networks/solana/tokens/{mint}/ohlcv/day`, and the USD→NGN
+rate through `GET /simple/price?ids=tether&vs_currencies=usd,ngn`. Prices are
+cached by token + UTC day. Yield maps to Dobby's **Yield / investment income**
+category and is what the advisory Nigeria estimate taxes; conversions map to
+the stablecoin transfer categories and show the 1.5% stamp-duty note. If a token
+has no quote, the panel says so and accepts a user-entered USD price.
+
 Setup is unchanged:
 
 ```bash
 cd api
 npm install
-cp .env.example .env    # CLERK_SECRET_KEY, DATABASE_URL, ALCHEMY_SOLANA_API_URL
+cp .env.example .env    # CLERK_SECRET_KEY, DATABASE_URL, ALCHEMY_SOLANA_API_URL, COINGECKO_API_KEY
 npm run prisma:generate
 npm run dev             # http://localhost:4000
 

@@ -25,6 +25,7 @@ import { fetchWalletSummary } from "@/lib/wallet-summary";
 import type { TxFull } from "@/lib/transactions";
 import { isoDateFromUnixSeconds } from "@/lib/wallet-dates";
 import { DetailSkeleton, ChartSkeleton, LoadingRegion, StatSkeleton, TableSkeletonRows } from "@/components/loading-skeletons";
+import { WalletTaxPanel } from "@/features/solana-tax/wallet-tax-panel";
 
 /**
  * One connected wallet, reached by clicking its row in the AI sidebar's
@@ -492,6 +493,8 @@ export default function WalletDetailView({ walletId }: { walletId: string }) {
                       />
                   </div>
                   )}
+
+                  {wallet?.chain === "SOLANA" ? <WalletTaxPanel walletId={walletId} /> : null}
 
                   {loading ? (
                     <LoadingRegion label="Loading asset breakdown">

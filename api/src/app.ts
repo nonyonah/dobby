@@ -32,6 +32,7 @@ import { currencyRouter } from "./routes/currency.js";
 import { integrationsRouter } from "./routes/integrations.js";
 import { emailsRouter } from "./routes/emails.js";
 import { billingRouter, billingWebhookRouter } from "./routes/billing.js";
+import { solanaTaxRouter } from "./features/solana-tax/router.js";
 
 initSentry();
 
@@ -106,6 +107,7 @@ app.use("/v1/integrations", integrationsRouter);
 app.use("/v1/emails", emailsRouter);
 app.use("/v1/billing", billingWebhookRouter);
 app.use("/v1/billing", billingRouter);
+app.use("/v1/solana-tax", solanaTaxRouter);
 app.use("/v1/nudges", nudgeRouter);
 app.use("/v1/releases", releaseRouter);
 
