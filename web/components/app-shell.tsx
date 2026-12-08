@@ -13,7 +13,6 @@ const ROUTES: Array<[prefix: string, title: string, active: ShellActive]> = [
   ["/app", "Dashboard", "dashboard"],
   ["/transactions", "Transactions", "transactions"],
   ["/insights", "Insights", "insights"],
-  ["/solana-import", "Solana import", "solana-import"],
   ["/budget/goals", "Goals", "goals"],
   ["/budget", "Budget", "budget"],
   ["/settings/categories-rules", "Categories & Rules", "settings"],

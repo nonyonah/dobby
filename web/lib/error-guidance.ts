@@ -1,4 +1,3 @@
-import { trialLength as trialLabel } from "@/lib/trial";
 import { ApiError } from "@/lib/api-client";
 
 /**
@@ -39,7 +38,7 @@ const GENERIC: Record<ErrorContext, string> = {
   payment: "The payment didn’t go through.",
   email: "We couldn’t finish setting up email sync.",
   wallet: "We couldn’t connect that wallet.",
-  trial: "Your trial has ended.",
+  trial: "This action could not be completed.",
   ai: "The AI features aren’t available right now.",
   rates: "We couldn’t fetch exchange rates.",
 };
@@ -48,26 +47,11 @@ const GENERIC: Record<ErrorContext, string> = {
 function byCode(code: string | null, context: ErrorContext): ErrorGuidance | null {
   switch (code) {
     case "TRIAL_NOT_STARTED":
-      // Not a paywall. The trial begins the first time someone reaches for a Pro
-      // feature, so this is the moment to offer it — and saying "your trial has
-      // ended" here would be a lie, because they have not had one yet.
-      return {
-        title: "Start your free trial",
-        steps: [
-          `${trialLabel()} of Pro, no card and nothing to cancel. It starts the moment you tap, and you keep everything you import either way.`,
-        ],
-        action: { label: `Start ${trialLabel()} free trial`, href: "/settings" },
-        retryable: false,
-      };
     case "UPGRADE_REQUIRED":
       return {
-        title: "Your free trial has ended",
-        steps: [
-          "Upgrade to Pro to turn editing, imports and tax tools back on — your data stays exactly as it is.",
-          "Already subscribed? Sign out and back in so the new plan is picked up.",
-        ],
-        action: { label: "See plans", href: "/settings" },
-        retryable: false,
+        title: "This action isn’t available right now",
+        steps: ["Try again in a moment. If it keeps happening, reload the page."],
+        retryable: true,
       };
     case "FRANKFURTER_UPSTREAM_ERROR":
     case "FRANKFURTER_RATE_UNAVAILABLE":
@@ -207,7 +191,7 @@ const CONTEXT_STEPS: Record<ErrorContext, string[]> = {
   payment: ["Try a different payment method. You have not been charged."],
   email: ["Reconnect the address from Settings › Connections."],
   wallet: ["Check the address and network, then try connecting again."],
-  trial: ["Upgrade to Pro to turn editing and imports back on."],
+  trial: ["Try again in a moment."],
   ai: ["Everything except AI works without it."],
   rates: ["Amounts are shown unconverted for now; rates refresh hourly."],
 };

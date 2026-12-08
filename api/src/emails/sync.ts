@@ -20,7 +20,7 @@ import { logger } from "../lib/logger.js";
 import { classifyEmail, extensionKind } from "./classify.js";
 import { loadSenderDirectory, describeSender, type SenderDirectory } from "./bank-directory.js";
 import { preparsedAlert } from "./alerts.js";
-import { TRIAL_EMAIL_FETCH_LIMIT, entitlementSelect, getAccess } from "../lib/entitlement.js";
+import { FREE_ACCESS, TRIAL_EMAIL_FETCH_LIMIT, entitlementSelect, getAccess } from "../lib/entitlement.js";
 import { EmailProviderClient, type EmailProvider, type RawAttachment, type RawMessage } from "./providers.js";
 
 /** Cap per run so one inbox cannot turn a sync into a marathon. */
@@ -218,7 +218,7 @@ export async function runEmailSync(ownerClerkId: string, provider: EmailProvider
   // Counted per run, across every window, so a long lookback cannot sidestep it
   // by fetching fifty at a time.
   const trialUser = await prisma.user.findUnique({ where: { clerkId: ownerClerkId }, select: entitlementSelect });
-  const onTrial = getAccess(trialUser).isPro && trialUser?.bachsSubscriptionStatus !== "active" && trialUser?.bachsSubscriptionStatus !== "past_due";
+  const onTrial = !FREE_ACCESS && getAccess(trialUser).isPro && trialUser?.bachsSubscriptionStatus !== "active" && trialUser?.bachsSubscriptionStatus !== "past_due";
   const fetchCap = onTrial ? TRIAL_EMAIL_FETCH_LIMIT : MAX_EXAMINED;
   let cappedByTrial = false;
 

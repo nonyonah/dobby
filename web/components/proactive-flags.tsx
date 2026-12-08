@@ -6,8 +6,6 @@ import { AlertIcon, CheckIcon, CloseSmallIcon } from "./icons";
 import { ModuleCard } from "./module-card";
 import { useApi } from "@/hooks/use-api";
 import { AGGREGATE_TIMEOUT_MS } from "@/lib/api-client";
-import { usePlan } from "@/components/plan-provider";
-import { UpgradeCard } from "@/components/upgrade";
 import { toast } from "@/components/ui/toast";
 import { guidanceFor, guidanceText } from "@/lib/error-guidance";
 import { ListSkeleton, LoadingRegion } from "@/components/loading-skeletons";
@@ -16,19 +14,17 @@ type Flag = { id: string; kind: string; title: string; detail: string; href: str
 type FlagsResult = { flags: Flag[]; currency: string; periodLabel: string | null; asOf: string };
 
 /**
- * Pro: flags computed from the ledger (unusual spend, missed deductions).
- * Free accounts get an inline upgrade prompt instead of the list.
+ * Flags computed from the ledger: unusual spend and possible missed
+ * deductions. Available to every account.
  */
 export function ProactiveFlags() {
   const api = useApi();
-  const { isPro, loading: planLoading } = usePlan();
   const [flags, setFlags] = useState<Flag[] | null>(null);
   const [periodLabel, setPeriodLabel] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!isPro) return;
     let cancelled = false;
     void api
       .get<{ data: FlagsResult }>("/v1/insights/flags", { timeoutMs: AGGREGATE_TIMEOUT_MS })
@@ -49,18 +45,7 @@ export function ProactiveFlags() {
     return () => {
       cancelled = true;
     };
-  }, [api, isPro, attempt]);
-
-  if (!isPro) {
-    if (planLoading) return null;
-    return (
-      <UpgradeCard
-        feature="Proactive AI flags"
-        title="Get proactive flags"
-        description="Dobby watches your ledger for unusual spend and possible missed deductions, then surfaces them here for review."
-      />
-    );
-  }
+  }, [api, attempt]);
 
   const visible = (flags ?? []).filter((flag) => !dismissed.includes(flag.id));
 

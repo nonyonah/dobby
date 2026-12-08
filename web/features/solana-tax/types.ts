@@ -1,10 +1,8 @@
-export type WalletRecordType = "received" | "sent" | "swap" | "yield";
-
 export type WalletRecord = {
   id: string;
   signature: string;
   occurredAt: string;
-  type: WalletRecordType;
+  type: "received" | "sent" | "swap" | "yield";
   direction: "in" | "out";
   tokenAddress: string;
   symbol: string;
@@ -20,27 +18,24 @@ export type WalletRecord = {
   categoryName: string | null;
 };
 
-export type ImportSummary = {
-  totalInNgn: number;
-  totalOutNgn: number;
-  yieldNgn: number;
-  estimatedTaxNgn: number;
-  stampDutyNgn: number;
-  conversionsNgn: number;
-  transactionCount: number;
-  pricedCount: number;
-  unavailableCount: number;
-};
-
-export type ImportResult = {
+export type SolanaTaxResult = {
+  walletId: string;
   address: string;
+  provider?: "helius" | "alchemy" | "public-rpc";
   windowStart: string;
   windowEnd: string;
-  truncated: boolean;
-  skipped: number;
-  provider?: "helius" | "alchemy" | "public-rpc";
   ngnPerUsd: number | null;
-  summary: ImportSummary;
+  summary: {
+    totalInNgn: number;
+    totalOutNgn: number;
+    yieldNgn: number;
+    estimatedTaxNgn: number;
+    stampDutyNgn: number;
+    conversionsNgn: number;
+    transactionCount: number;
+    pricedCount: number;
+    unavailableCount: number;
+  };
   tax: {
     country: string;
     taxYear: number;
@@ -51,12 +46,4 @@ export type ImportResult = {
   };
   records: WalletRecord[];
   attribution: string;
-};
-
-export type ImportProgress = {
-  stage: "transactions" | "metadata" | "pricing";
-  message: string;
-  done?: number;
-  total?: number;
-  fetched?: number;
 };

@@ -2,7 +2,6 @@ import { auth } from "@clerk/nextjs/server";
 import { AppShell } from "@/components/app-shell";
 import { PlanProvider } from "@/components/plan-provider";
 import { OnboardingGate } from "@/components/onboarding/onboarding-gate";
-import { UpgradeProvider } from "@/components/upgrade";
 import { TutorialProvider } from "@/components/tutorial/tutorial-provider";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -13,9 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           it drives the router itself and has to outlive the route it started on. */}
       <TutorialProvider>
       <OnboardingGate>
-        <UpgradeProvider>
-          <AppShell>{children}</AppShell>
-        </UpgradeProvider>
+        <AppShell>{children}</AppShell>
       </OnboardingGate>
       </TutorialProvider>
     </PlanProvider>

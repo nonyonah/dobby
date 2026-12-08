@@ -530,6 +530,13 @@ textarea {
   border-radius: 0.25rem;
 }
 
+/* Press feedback for raw buttons that do not use the Button component
+   (nav rows, cards, toolbar items). Kept to transform only so it cannot
+   override a control's own colour transition. */
+button:not([data-slot="button"]):active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 /* coss's Dialog pads each named section (header p-6, panel p-6, footer px-6)
    but leaves the popup itself bare, so the raw content our dialogs put between
    header and footer sat flush against the edge. Inset those direct children

@@ -31,10 +31,11 @@ const envSchema = z.object({
   ALCHEMY_BASE_API_URL: z.string().url().optional(),
   ALCHEMY_SOLANA_API_URL: z.string().url().optional(),
   ALCHEMY_API_KEY: z.string().min(1).optional(),
-  // Solana wallet import (features/solana-import). Helius provides parsed
-  // transaction history and DAS token metadata; CoinGecko Pro prices it.
-  SOLANA_RPC_KEY: optionalString,
+  // Historical pricing for a connected Solana wallet (features/solana-tax).
+  // Helius is optional: when set it gives parsed swaps and yield sources; when
+  // absent the existing Alchemy provider's transfers are priced instead.
   COINGECKO_API_KEY: optionalString,
+  SOLANA_RPC_KEY: optionalString,
   COMPOSIO_API_KEY: z.string().min(1).optional(),
   COMPOSIO_AUTH_CONFIG_GMAIL: z.string().min(1).optional(),
   COMPOSIO_AUTH_CONFIG_OUTLOOK: z.string().min(1).optional(),

@@ -103,7 +103,7 @@ function transfersToTransactions(transfers: BaseAssetTransfer[], cutoffSeconds: 
   metadata: Map<string, { symbol: string; name: string }>;
 } {
   const metadata = new Map<string, { symbol: string; name: string }>();
-  const transactions: HeliusTransaction[] = [];
+  const bySignature = new Map<string, HeliusTransaction>();
 
   for (const transfer of transfers) {
     const timestamp = Number(transfer.metadata?.blockTimestamp ?? 0);
@@ -113,18 +113,49 @@ function transfersToTransactions(transfers: BaseAssetTransfer[], cutoffSeconds: 
     if (!(amount > 0) || !transfer.hash) continue;
     if (mint && transfer.asset) metadata.set(mint, { symbol: transfer.asset, name: transfer.asset });
 
-    transactions.push({
-      signature: transfer.hash,
-      timestamp,
-      type: "TRANSFER",
-      source: null,
-      description: null,
-      nativeTransfers: mint ? [] : [{ fromUserAccount: transfer.from, toUserAccount: transfer.to, amount: amount * 1e9 }],
-      tokenTransfers: mint ? [{ fromUserAccount: transfer.from, toUserAccount: transfer.to, mint, tokenAmount: amount }] : [],
-    });
+    let tx = bySignature.get(transfer.hash);
+    if (!tx) {
+      tx = {
+        signature: transfer.hash,
+        timestamp,
+        type: "TRANSFER",
+        source: null,
+        description: null,
+        nativeTransfers: [],
+        tokenTransfers: [],
+      };
+      bySignature.set(transfer.hash, tx);
+    }
+
+    if (mint) {
+      tx.tokenTransfers!.push({
+        fromUserAccount: transfer.from,
+        toUserAccount: transfer.to,
+        mint,
+        tokenAmount: amount,
+      });
+    } else {
+      tx.nativeTransfers!.push({
+        fromUserAccount: transfer.from,
+        toUserAccount: transfer.to,
+        amount: amount * 1e9,
+      });
+    }
   }
 
-  return { transactions, metadata };
+  // One Alchemy transaction carries a leg per transfer. A transaction with
+  // both an inflow and an outflow is a swap, and grouping first is what lets
+  // the normaliser label both legs as such.
+  for (const tx of bySignature.values()) {
+    const legs = [...(tx.tokenTransfers ?? []), ...(tx.nativeTransfers ?? [])];
+    const hasIn = legs.some((leg) => Boolean(leg.toUserAccount));
+    const hasOut = legs.some((leg) => Boolean(leg.fromUserAccount));
+    if (hasIn && hasOut && (tx.tokenTransfers?.length ?? 0) + (tx.nativeTransfers?.length ?? 0) > 1) {
+      tx.type = "SWAP";
+    }
+  }
+
+  return { transactions: [...bySignature.values()], metadata };
 }
 
 type RpcAccountKey = string | { pubkey?: string; signer?: boolean; writable?: boolean };

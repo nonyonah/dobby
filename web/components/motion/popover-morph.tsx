@@ -209,7 +209,7 @@ const clipShown = (radius: number) => `inset(0% 0% 0% 0% round ${radius}px)`;
 
 // Preserve the original spring character on the wrapper, but tween the complex
 // clip-path so it cannot snap when the spring resolves its final distance.
-const MORPH_CLIP_TRANSITION = { duration: 0.32, ease: EASE_OUT } as const;
+const MORPH_CLIP_TRANSITION = { duration: 0.25, ease: EASE_OUT } as const;
 
 export interface MorphPopoverContentProps {
   children: ReactNode;

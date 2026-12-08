@@ -72,7 +72,6 @@ const MAIN_NAV: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/app", icon: DashboardIconFull },
   { id: "transactions", label: "Transactions", href: "/transactions", icon: TransactionsIcon },
   { id: "insights", label: "Insights", href: "/insights", icon: ReportsIcon },
-  { id: "solana-import", label: "Solana import", href: "/solana-import", icon: UploadIcon },
   { id: "notifications", label: "Notifications", href: "/notifications", icon: NotificationsNavIcon },
   { id: "settings", label: "Settings", href: "/settings", icon: SettingsIcon },
 ];

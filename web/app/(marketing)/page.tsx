@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 /**
  * Landing page — rebuilt from the Asset (asset.framer.ai) template structure:
- * nav → hero → feature grid → feature list rows → pricing → footer. The
+ * nav → hero → feature grid → feature list rows → footer. The
  * template's look (oversized display headline, eyebrow labels, hairline
  * grid, quiet neutral surfaces) is reproduced on the Rift Labs token system
  * instead of its palette, so the page and the app it advertises read as one
@@ -128,9 +128,9 @@ function Hero() {
             Bookkeeping that keeps your records in order and tells you exactly where you stand for tax season. No spreadsheets, no scramble in March.
           </p>
           <div className="mt-5">
-            <PrimaryCta href="/sign-up">Get started free</PrimaryCta>
+            <PrimaryCta href="/sign-up">Get started</PrimaryCta>
           </div>
-          <p className="m-0 mt-3 text-[12px] text-faint">Free to use — no card, no trial, no paywall.</p>
+          <p className="m-0 mt-3 text-[12px] text-faint">No account fees. Start with your first statement.</p>
         </Reveal>
         {/* Product frame: the real dashboard is the hero image — one
           screenshot per theme, so light and dark each match the page. */}
