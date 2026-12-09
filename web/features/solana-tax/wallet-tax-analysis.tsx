@@ -70,11 +70,15 @@ export function WalletTaxAnalysis({ walletId }: { walletId: string }) {
       const tokenRows = [...byToken.values()].sort((left, right) => right.valueNgn - left.valueNgn);
       setTokens(tokenRows);
 
-      const reply = await api.post<{ data: { analysis: string } }>("/v1/solana-tax/analysis", {
-        ...result.summary,
-        taxYearLabel: result.tax.taxYearLabel,
-        tokens: tokenRows,
-      });
+      const reply = await api.post<{ data: { analysis: string } }>(
+        "/v1/solana-tax/analysis",
+        {
+          ...result.summary,
+          taxYearLabel: result.tax.taxYearLabel,
+          tokens: tokenRows,
+        },
+        { timeoutMs: 90_000 },
+      );
       setAnalysis(reply.data.analysis);
       setState("ready");
     } catch (caught) {
@@ -92,20 +96,26 @@ export function WalletTaxAnalysis({ walletId }: { walletId: string }) {
 
   return (
     <>
-      <Card size="sm" className="border border-line/70 bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <Card size="sm" className="relative overflow-hidden border border-line/70 bg-card">
+        <span aria-hidden="true" className="absolute inset-y-4 start-0 w-0.5 rounded-full bg-brand/70" />
+        <div className="flex flex-wrap items-center justify-between gap-3 ps-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand-600">
-              <HugeiconsIcon icon={SparklesIcon} size={16} strokeWidth={2} />
+            <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-600">
+              <HugeiconsIcon icon={SparklesIcon} size={17} strokeWidth={2} />
             </span>
             <div className="min-w-0">
-              <p className="m-0 text-[13px] font-semibold text-foreground">AI wallet analysis</p>
-              <p className="m-0 mt-0.5 max-w-md text-[11px] leading-5 text-muted-foreground">
-                A detailed read of the last 12 months: money in, money out, yield, and the advisory tax estimate.
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="m-0 text-[13px] font-semibold text-foreground">AI wallet analysis</p>
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  12 months
+                </span>
+              </div>
+              <p className="m-0 mt-1 max-w-md text-[11px] leading-5 text-muted-foreground">
+                Money in and out, yield, your tax estimate, and every token this wallet touched.
               </p>
             </div>
           </div>
-          <Button size="small" variant="secondary" onClick={openModal}>
+          <Button size="small" variant="primary" onClick={openModal} className="max-sm:w-full">
             Analyze wallet
           </Button>
         </div>
@@ -122,7 +132,7 @@ export function WalletTaxAnalysis({ walletId }: { walletId: string }) {
 
           <DialogPanel className="max-h-[64vh]">
             {state === "loading" ? (
-              <div className="space-y-4">
+              <div className="min-h-[280px] space-y-4">
                 <p className="m-0 text-[12px] text-muted-foreground">Pricing the last 12 months of activity. This can take up to a minute.</p>
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                   {[0, 1, 2, 3].map((item) => (
@@ -152,7 +162,7 @@ export function WalletTaxAnalysis({ walletId }: { walletId: string }) {
 
             {state === "ready" && summary ? (
               <div className="space-y-5">
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-secondary/30 p-3 sm:grid-cols-4">
                   <AnalysisStat label="Total in" value={formatCurrency(summary.totalInNgn, "NGN")} />
                   <AnalysisStat label="Total out" value={formatCurrency(summary.totalOutNgn, "NGN")} />
                   <AnalysisStat label="Yield" value={formatCurrency(summary.yieldNgn, "NGN")} note="Investment income" />
@@ -164,7 +174,7 @@ export function WalletTaxAnalysis({ walletId }: { walletId: string }) {
                     <p className="m-0 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
                       Tokens {tokens.length}
                     </p>
-                    <ul className="m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-2">
+                    <ul className="m-0 mt-2 grid max-h-56 list-none grid-cols-1 gap-2 overflow-y-auto p-0 pe-1 sm:grid-cols-2">
                       {tokens.map((token, index) => (
                         <li
                           key={`${token.symbol}-${index}`}
@@ -188,7 +198,10 @@ export function WalletTaxAnalysis({ walletId }: { walletId: string }) {
                 ) : null}
 
                 {analysis ? (
-                  <div className="whitespace-pre-wrap border-t border-line pt-4 text-[13px] leading-6 text-foreground">{analysis}</div>
+                  <div className="rounded-xl border border-line bg-secondary/35 p-4">
+                    <p className="m-0 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">AI read</p>
+                    <div className="mt-2 whitespace-pre-wrap text-[13px] leading-6 text-foreground">{analysis}</div>
+                  </div>
                 ) : null}
 
                 {summary.unavailableCount > 0 ? (
