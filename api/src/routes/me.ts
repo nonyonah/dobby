@@ -7,6 +7,7 @@ import { TRIAL_DAYS, entitlementSelect, getAccess } from "../lib/entitlement.js"
 import { taxCountryForJurisdiction } from "../tax/registry.js";
 import { DEFAULT_CATEGORIES, LEGACY_CATEGORY_RENAMES } from "../lib/default-categories.js";
 import { logger } from "../lib/logger.js";
+import { runAfterResponse } from "../lib/background.js";
 import { sendWelcome } from "../lib/mailer.js";
 
 export const meRouter = Router();
@@ -135,13 +136,15 @@ meRouter.patch("/", async (req, res) => {
   if (finishingOnboarding && userUpdate.onboardedAt) {
     // Best-effort, and only after the row is written: a welcome email that
     // arrives before the account exists would greet somebody with a dead link.
-    void sendWelcome(clerkId, {
-      importedCount: await countTransactions(clerkId),
-      categoriesFound: [],
-      nextPath: "/insights",
-    }).catch((error: unknown) => {
-      logger.warn({ clerkId, err: error }, "welcome email failed");
-    });
+    runAfterResponse(
+      sendWelcome(clerkId, {
+        importedCount: await countTransactions(clerkId),
+        categoriesFound: [],
+        nextPath: "/insights",
+      }).catch((error: unknown) => {
+        logger.warn({ clerkId, err: error }, "welcome email failed");
+      }),
+    );
   }
 
   // Keep the tax engine in step with the jurisdiction chosen in Settings. The

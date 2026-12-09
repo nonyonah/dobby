@@ -56,6 +56,18 @@ Summary endpoints:
 
 `GET /v1/me` requires a Clerk session token. The API uses the Clerk user ID as the ownership boundary and upserts the application user/profile record on first access.
 
+## Deployment
+
+The API ships with the web app as a Vercel service. `api/Dockerfile` builds the
+Express server with Python and Tesseract for statement OCR; `vercel.json` routes
+`/v1/*` and `/health*` to it. The cron scheduler runs as a Vercel daemon using
+the same image and `dist/worker.js`, so scheduled jobs do not depend on a
+long-lived API instance.
+
+Set the same environment variables in the Vercel project that the API uses
+locally, including `DATABASE_URL`, `DIRECT_URL`, and `CLERK_SECRET_KEY`. The
+service listens on the `PORT` Vercel injects.
+
 ## Database
 
 Use a dedicated Prisma database role. For the persistent Express server, `DATABASE_URL` should be a direct Postgres or Supavisor session-mode URL. Keep `DIRECT_URL` available for Prisma CLI migrations when runtime and migration connection strings differ.

@@ -27,6 +27,7 @@
     "@react-email/components": "^1.0.12",
     "@react-email/render": "^2.1.0",
     "@sentry/node": "^11.4.0",
+    "@vercel/functions": "^3.12.2",
     "ai": "^5.0.36",
     "cors": "^2.8.5",
     "csv-parse": "^7.0.2",

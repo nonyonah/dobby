@@ -1,12 +1,10 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 
-// Where the API lives. This is read at build time by the server, so it is
-// always present regardless of NEXT_PUBLIC_* plumbing — same-origin requests
-// for /v1 and /health are proxied here.
-const API_ORIGIN =
-  process.env.API_PROXY_ORIGIN ??
-  "https://dobby-production-c0ce.up.railway.app";
+// Local dev proxies /v1 and /health to the Express server. On Vercel the
+// top-level rewrites in vercel.json route those paths to the API service
+// before they reach Next.js.
+const API_ORIGIN = process.env.API_PROXY_ORIGIN ?? "http://localhost:4000";
 
 const nextConfig: NextConfig = {
   images: {
