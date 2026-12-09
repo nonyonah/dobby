@@ -139,8 +139,15 @@ solanaTaxRouter.post("/analysis", async (req, res) => {
       `Return plain text with short labeled lines, no markdown. ` +
       `Do not invent transactions or amounts. This is an informational estimate, not tax advice.`,
   );
-  logger.info({ tokens: input.tokens.length, analysisLength: analysis.length }, "solana wallet analysis generated");
-  res.json({ data: { analysis } });
+  const fallback =
+    `Money in: ${input.totalInNgn.toFixed(0)} NGN across ${input.transactionCount} priced movements.\n` +
+    `Money out: ${input.totalOutNgn.toFixed(0)} NGN, including ${input.stampDutyNgn.toFixed(0)} NGN of conversion activity.\n` +
+    `Yield: ${input.yieldNgn.toFixed(0)} NGN of investment income.\n` +
+    `Tax: ${input.estimatedTaxNgn.toFixed(0)} NGN estimated for ${input.taxYearLabel}.` +
+    (input.unavailableCount > 0 ? ` ${input.unavailableCount} movements had no CoinGecko quote and are excluded.` : "");
+  const narrative = analysis.trim() || fallback;
+  logger.info({ tokens: input.tokens.length, analysisLength: narrative.length }, "solana wallet analysis generated");
+  res.json({ data: { analysis: narrative } });
 });
 
 const estimateSchema = z.object({
