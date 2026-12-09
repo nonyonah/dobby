@@ -519,10 +519,10 @@ export function SettingsPage() {
       } catch {
         break;
       }
-      if (job.status !== "processing") break;
+      if (job.status !== "processing" && job.status !== "queued") break;
     }
     if (!mountedRef.current) return;
-    if (!job || job.status === "processing") {
+    if (!job || job.status === "processing" || job.status === "queued") {
       setSyncState((prev) => ({ ...prev, [provider]: { busy: false, summary: "Still running — check back in a minute." } }));
       return;
     }
@@ -611,7 +611,7 @@ export function SettingsPage() {
           const parts = [`Scanned ${job.scanned}`, `Imported ${job.imported}`, `Duplicates ${job.duplicates}`];
           if (job.duplicateRows > 0) parts.push(`${job.duplicateRows} duplicate transactions`);
           if (job.failed > 0) parts.push(`${job.failed} failed`);
-          if (job.status === "processing") {
+          if (job.status === "processing" || job.status === "queued") {
             summaries[provider] = { busy: true };
             // A sync started earlier (this device or another) is still running
             // server-side — resume watching it so the result lands here.

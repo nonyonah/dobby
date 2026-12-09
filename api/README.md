@@ -26,6 +26,8 @@ python -m pip install -r requirements.txt
 npm run prisma:generate
 npm run prisma:validate
 npm run dev
+# In a second terminal, for PDF imports and email syncs:
+npm run dev:worker
 ```
 
 The server listens on `http://localhost:4000` by default.
@@ -60,9 +62,9 @@ Summary endpoints:
 
 The API ships with the web app as a Vercel service. `api/Dockerfile` builds the
 Express server with Python and Tesseract for statement OCR; `vercel.json` routes
-`/v1/*` and `/health*` to it. The cron scheduler runs as a Vercel daemon using
-the same image and `dist/worker.js`, so scheduled jobs do not depend on a
-long-lived API instance.
+`/v1/*` and `/health*` to it. The cron scheduler and the durable PDF/email queue
+run as a Vercel daemon using the same image and `dist/worker.js`, so long jobs
+do not depend on a function's request duration.
 
 Set the same environment variables in the Vercel project that the API uses
 locally, including `DATABASE_URL`, `DIRECT_URL`, and `CLERK_SECRET_KEY`. The

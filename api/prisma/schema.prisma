@@ -72,6 +72,7 @@ enum ImportType {
 
 enum ImportStatus {
   CREATED
+  QUEUED
   PROCESSING
   REVIEW
   COMPLETED
@@ -677,6 +678,7 @@ model TransactionImport {
 
   @@index([ownerClerkId, status, createdAt])
   @@index([ownerClerkId, contentHash])
+  @@index([status, createdAt])
 }
 
 model TransactionReviewItem {
@@ -727,7 +729,10 @@ model EmailSyncJob {
   id            String   @id @default(cuid())
   ownerClerkId  String
   provider      String
-  status        String   @default("processing") // processing | completed | failed
+  status        String   @default("processing") // queued | processing | completed | failed
+  /// Manual sync options, read by the daemon when it claims this job.
+  lookbackDays  Int?
+  limit         Int?
   scanned       Int      @default(0)
   imported      Int      @default(0)
   /// Emails skipped because the same message or the same file was already imported.
@@ -743,6 +748,7 @@ model EmailSyncJob {
   owner         User     @relation(fields: [ownerClerkId], references: [clerkId], onDelete: Cascade)
 
   @@index([ownerClerkId, createdAt])
+  @@index([status, createdAt])
 }
 
 /// A single email artifact that has already been processed, used to make

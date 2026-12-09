@@ -4,10 +4,10 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { createUploadUrl, storePrivateObject } from "../lib/r2.js";
-import { findCompletedImportByHash, isPdfImport, processImportRecord, processPdfStatement } from "../imports/pipeline.js";
+import { findCompletedImportByHash, isPdfImport, processImportRecord } from "../imports/pipeline.js";
 import { runStablecoinDetection } from "../stablecoin/triggers.js";
 import { notifyImportComplete } from "../lib/mailer.js";
-import { MIN_FIRST_IMPORT_TRANSACTIONS } from "../jobs/first-import-summary.js";
+import { claimsFirstImportSummary } from "../imports/first-import.js";
 import { requireAuth } from "../middleware/auth.js";
 import { runAfterResponse } from "../lib/background.js";
 import { logger } from "../lib/logger.js";
@@ -20,28 +20,6 @@ const presignSchema = z.object({
   type: z.nativeEnum(ImportType).default(ImportType.CSV),
   contentType: z.enum(["text/csv", "text/plain", "application/vnd.ms-excel", "application/ofx", "application/x-ofx", "application/qfx", "application/pdf", "image/jpeg", "image/png", "image/webp"]),
 });
-
-/**
- * Whether this import is the one that should get the month-in-review email.
- *
- * The first successful import of an account is summarised instead of being
- * acknowledged, so exactly one of the two emails goes out for it — sending both
- * would open with a month overview and then immediately follow it with a file
- * receipt for the same event.
- *
- * Anything thin, or already handled, falls back to the ordinary email: hence the
- * transaction floor, and the check that no summary has gone out yet.
- */
-async function claimsFirstImportSummary(ownerClerkId: string, importId: string, rowCount: number): Promise<boolean> {
-  if (rowCount < MIN_FIRST_IMPORT_TRANSACTIONS) return false;
-  const record = await prisma.transactionImport.findUnique({ where: { id: importId }, select: { createdAt: true } });
-  if (!record) return false;
-  const [earlier, user] = await Promise.all([
-    prisma.transactionImport.count({ where: { ownerClerkId, createdAt: { lt: record.createdAt } } }),
-    prisma.user.findUnique({ where: { clerkId: ownerClerkId }, select: { firstImportSummarySentAt: true } }),
-  ]);
-  return earlier === 0 && user?.firstImportSummarySentAt === null;
-}
 
 importsRouter.get("/", async (req, res) => {
   const imports = await prisma.transactionImport.findMany({
@@ -97,8 +75,8 @@ importsRouter.post("/:id/process", async (req, res) => {
     return;
   }
   const objectKey = record.objectKey;
-  if (record.status === ImportStatus.PROCESSING) {
-    res.status(409).json({ error: { code: "IMPORT_ALREADY_PROCESSING", message: "Import is already processing." } });
+  if (record.status === ImportStatus.QUEUED || record.status === ImportStatus.PROCESSING) {
+    res.status(409).json({ error: { code: "IMPORT_ALREADY_PROCESSING", message: "Import is already queued or processing." } });
     return;
   }
 
@@ -121,31 +99,16 @@ importsRouter.post("/:id/process", async (req, res) => {
       return;
     }
   }
-  await prisma.transactionImport.update({ where: { id: record.id }, data: { status: ImportStatus.PROCESSING, errorMessage: null } });
   const filename = record.originalName ?? "import";
   if (isPdfImport(record)) {
-    runAfterResponse(
-      processPdfStatement(ownerClerkId, { id: record.id, objectKey })
-        .then(async () => {
-          const [saved, reviewCount] = await Promise.all([
-            prisma.transactionImport.findUnique({ where: { id: record.id }, select: { rowCount: true } }),
-            prisma.transactionReviewItem.count({ where: { importId: record.id, ownerClerkId } }),
-          ]);
-          const rowCount = saved?.rowCount ?? reviewCount;
-          // The first import is summarised later instead; see claimsFirstImportSummary.
-          if (await claimsFirstImportSummary(ownerClerkId, record.id, rowCount)) return;
-          await notifyImportComplete(ownerClerkId, { filename, rowCount, reviewCount });
-        })
-        .catch(async (error) => {
-          const message = error instanceof Error ? error.message : "PDF statement processing failed.";
-          logger.error({ importId: record.id, error: message }, "PDF bank statement job failed");
-          await prisma.transactionImport.update({ where: { id: record.id }, data: { status: ImportStatus.FAILED, errorMessage: message } });
-          await notifyImportComplete(ownerClerkId, { filename, rowCount: 0, reviewCount: 0, failed: message });
-        }),
-    );
-    res.status(202).json({ data: { importId: record.id, jobId: record.id, status: ImportStatus.PROCESSING } });
+    await prisma.transactionImport.update({
+      where: { id: record.id },
+      data: { status: ImportStatus.QUEUED, errorMessage: null },
+    });
+    res.status(202).json({ data: { importId: record.id, jobId: record.id, status: ImportStatus.QUEUED } });
     return;
   }
+  await prisma.transactionImport.update({ where: { id: record.id }, data: { status: ImportStatus.PROCESSING, errorMessage: null } });
   try {
     const { rowCount, reviewCount } = await processImportRecord(ownerClerkId, { ...record, objectKey });
     // A statement is one of the four things that can supply half a cash-out.
