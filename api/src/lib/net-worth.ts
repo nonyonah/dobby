@@ -4,6 +4,7 @@ import { AppError } from "../middleware/errors.js";
 import { logger } from "./logger.js";
 import { alchemyConfigured, getBaseWalletBalances, getSolanaWalletBalances } from "../providers/alchemy.js";
 import { getBlockscoutBalances } from "./blockscout.js";
+import { getPublicSolanaWalletBalances } from "../providers/solana-public.js";
 import { getConversionFactors } from "../providers/frankfurter.js";
 import { NAIRA_PEGGED_SET, YIELD_BEARING_SET } from "./stablecoins.js";
 
@@ -82,7 +83,19 @@ async function fetchBalances(chain: Chain, address: string): Promise<Array<{ sym
   // Solana has no Blockscout, so without a Solana Alchemy key it falls through
   // and surfaces as provider_unconfigured rather than a bogus zero balance.
   if (chain === Chain.BASE && alchemyConfigured("base")) return getBaseWalletBalances(address);
-  if (chain === Chain.SOLANA && alchemyConfigured("solana")) return getSolanaWalletBalances(address);
+  if (chain === Chain.SOLANA) {
+    if (alchemyConfigured("solana")) {
+      try {
+        return await getSolanaWalletBalances(address);
+      } catch (error) {
+        logger.warn(
+          { error: error instanceof Error ? error.message : String(error) },
+          "Alchemy Solana balances failed; falling back to public RPC",
+        );
+      }
+    }
+    return getPublicSolanaWalletBalances(address);
+  }
   return getBlockscoutBalances(chain, address);
 }
 
