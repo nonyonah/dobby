@@ -24,7 +24,10 @@ export type WalletBalance = { symbol: string; amount: number; address?: string }
 /** Endpoint per chain, or undefined when that chain has no Alchemy key wired. */
 const alchemyUrlFor = (chain: "base" | "solana") => {
   if (!env.ALCHEMY_API_KEY) return undefined;
-  return chain === "base" ? env.ALCHEMY_BASE_API_URL : env.ALCHEMY_SOLANA_API_URL;
+  const configured = chain === "base" ? env.ALCHEMY_BASE_API_URL : env.ALCHEMY_SOLANA_API_URL;
+  if (configured) return configured;
+  const host = chain === "base" ? "base-mainnet.g.alchemy.com" : "solana-mainnet.g.alchemy.com";
+  return `https://${host}/v2/${encodeURIComponent(env.ALCHEMY_API_KEY)}`;
 };
 
 const chainLabel = (chain: "base" | "solana") => (chain === "base" ? "Base" : "Solana");

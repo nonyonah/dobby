@@ -4,7 +4,20 @@ import { logger } from "./lib/logger.js";
 import { prisma } from "./lib/prisma.js";
 
 const server = app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT, environment: env.NODE_ENV }, "Dobby API listening");
+  logger.info(
+    {
+      port: env.PORT,
+      environment: env.NODE_ENV,
+      providers: {
+        alchemyKey: Boolean(env.ALCHEMY_API_KEY),
+        alchemySolanaUrl: Boolean(env.ALCHEMY_SOLANA_API_URL),
+        alchemyBaseUrl: Boolean(env.ALCHEMY_BASE_API_URL),
+        coingecko: Boolean(env.COINGECKO_API_KEY),
+        aiGateway: Boolean(env.AI_GATEWAY_API_KEY),
+      },
+    },
+    "Dobby API listening",
+  );
 });
 
 const shutdown = async (signal: string) => {
