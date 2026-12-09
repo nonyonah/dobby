@@ -8,6 +8,7 @@ import { fetchWalletHistory, solanaHistoryProvider } from "./helius.js";
 import { normalizeTransactions } from "./normalize.js";
 import { priceWalletRecords } from "./coingecko.js";
 import { estimateTaxFromYield, summarizeImport } from "./tax.js";
+import { generateGatewaySummary } from "../../providers/ai-gateway.js";
 
 export const solanaTaxRouter = Router();
 solanaTaxRouter.use(requireAuth);
@@ -83,6 +84,47 @@ solanaTaxRouter.get("/:walletId", async (req, res) => {
       },
     });
   }
+});
+
+const analysisSchema = z.object({
+  totalInNgn: z.number().finite().min(0),
+  totalOutNgn: z.number().finite().min(0),
+  yieldNgn: z.number().finite().min(0),
+  estimatedTaxNgn: z.number().finite().min(0),
+  stampDutyNgn: z.number().finite().min(0),
+  transactionCount: z.number().int().min(0),
+  unavailableCount: z.number().int().min(0),
+  taxYearLabel: z.string().trim().min(1).max(80),
+  topOutflows: z
+    .array(z.object({ symbol: z.string().trim().min(1).max(24), valueNgn: z.number().finite().min(0) }))
+    .max(5)
+    .default([]),
+});
+
+/** AI read of the priced wallet activity. The figures come from the panel. */
+solanaTaxRouter.post("/analysis", async (req, res) => {
+  const parsed = analysisSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: { code: "INVALID_ANALYSIS_INPUT", message: "Wallet analysis figures are invalid." } });
+    return;
+  }
+  const input = parsed.data;
+  const outflows = input.topOutflows.length
+    ? input.topOutflows.map((item) => `${item.symbol}: ${item.valueNgn.toFixed(0)} NGN`).join(", ")
+    : "none priced";
+  const analysis = await generateGatewaySummary(
+    `Analyze this Solana wallet for a user in Nigeria over the last 12 months. ` +
+      `Period: ${input.taxYearLabel}. Total received: ${input.totalInNgn.toFixed(0)} NGN. ` +
+      `Total sent: ${input.totalOutNgn.toFixed(0)} NGN. Yield / investment income: ${input.yieldNgn.toFixed(0)} NGN. ` +
+      `Estimated tax: ${input.estimatedTaxNgn.toFixed(0)} NGN. Stamp-duty reference on conversions: ${input.stampDutyNgn.toFixed(0)} NGN. ` +
+      `Priced movements: ${input.transactionCount}; unpriced movements: ${input.unavailableCount}. ` +
+      `Largest outflows: ${outflows}. ` +
+      `Write a detailed but concise analysis in three short sections: what came in, what went out, and what it means for tax. ` +
+      `Call out the share of activity represented by yield, and note when unpriced movements limit the picture. ` +
+      `Return plain text with short labeled lines, no markdown. ` +
+      `Do not invent transactions or amounts. This is an informational estimate, not tax advice.`,
+  );
+  res.json({ data: { analysis } });
 });
 
 const estimateSchema = z.object({
