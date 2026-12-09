@@ -70,18 +70,14 @@ function invalidateCache() {
 }
 
 /**
- * The API's origin when `NEXT_PUBLIC_API_URL` is not set. Requests go straight
- * to Railway rather than through the same-origin proxy in `next.config.ts`,
- * which saves a hop — the proxy remains as the fallback if this is ever unset
- * or overridden, so neither path is load-bearing on its own.
+ * The API's origin when `NEXT_PUBLIC_API_URL` is not set. An empty origin means
+ * same-origin `/v1/*`, which Vercel routes to the API service and local dev
+ * proxies to the Express server.
  */
-export const DEFAULT_API_ORIGIN = "https://dobby-production-c0ce.up.railway.app";
+export const DEFAULT_API_ORIGIN = "";
 
 export function createApiClient(
   getToken: TokenProvider,
-  // An explicitly empty value counts as unset: Next inlines a missing var as
-  // undefined and a blank one as "", and neither should send requests
-  // same-origin when a real origin is available.
   baseUrl = process.env.NEXT_PUBLIC_API_URL || DEFAULT_API_ORIGIN,
 ) {
   const root = baseUrl.replace(/\/$/, "");

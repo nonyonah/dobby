@@ -9,6 +9,7 @@ import { runExclusive } from "../lib/user-mutex.js";
 import { refreshProviderStatus } from "./integrations.js";
 import { runEmailSync, syncColumns } from "../emails/sync.js";
 import { notifyEmailSyncComplete } from "../lib/mailer.js";
+import { runAfterResponse } from "../lib/background.js";
 
 export const emailsRouter = Router();
 emailsRouter.use(requireAuth);
@@ -63,27 +64,29 @@ emailsRouter.post("/sync", async (req, res) => {
 
   res.status(202).json({ data: { jobId: job.id } });
 
-  void runEmailSync(ownerClerkId, input.provider, job.id, {
-    lookbackDays: input.lookbackDays,
-    limit: input.limit,
-  })
-    .then(async (counts) => {
-      // Same strip as the progress writes: `cappedByTrial` is on the object for
-      // the log line and is not a column, so spreading the whole thing made
-      // Prisma reject the completion write. That left every finished sync stuck
-      // at "processing" with no counts, which is the state the UI reads to decide
-      // whether the mailbox is syncing or broken.
-      await prisma.emailSyncJob.update({ where: { id: job.id }, data: { ...syncColumns(counts), status: "completed" } });
-      logger.info({ jobId: job.id, provider: input.provider, ...counts }, "email sync completed");
-      await notifyEmailSyncComplete(ownerClerkId, input.provider, counts);
+  runAfterResponse(
+    runEmailSync(ownerClerkId, input.provider, job.id, {
+      lookbackDays: input.lookbackDays,
+      limit: input.limit,
     })
-    .catch(async (error) => {
-      const message = error instanceof Error ? error.message : String(error);
-      logger.error({ jobId: job.id, provider: input.provider, error: message }, "email sync failed");
-      await prisma.emailSyncJob
-        .update({ where: { id: job.id }, data: { status: "failed", errorMessage: message.slice(0, 500) } })
-        .catch(() => undefined);
-    });
+      .then(async (counts) => {
+        // Same strip as the progress writes: `cappedByTrial` is on the object for
+        // the log line and is not a column, so spreading the whole thing made
+        // Prisma reject the completion write. That left every finished sync stuck
+        // at "processing" with no counts, which is the state the UI reads to decide
+        // whether the mailbox is syncing or broken.
+        await prisma.emailSyncJob.update({ where: { id: job.id }, data: { ...syncColumns(counts), status: "completed" } });
+        logger.info({ jobId: job.id, provider: input.provider, ...counts }, "email sync completed");
+        await notifyEmailSyncComplete(ownerClerkId, input.provider, counts);
+      })
+      .catch(async (error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error({ jobId: job.id, provider: input.provider, error: message }, "email sync failed");
+        await prisma.emailSyncJob
+          .update({ where: { id: job.id }, data: { status: "failed", errorMessage: message.slice(0, 500) } })
+          .catch(() => undefined);
+      }),
+  );
 });
 
 emailsRouter.get("/sync", async (req, res) => {

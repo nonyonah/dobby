@@ -9,6 +9,7 @@ import { runStablecoinDetection } from "../stablecoin/triggers.js";
 import { notifyImportComplete } from "../lib/mailer.js";
 import { MIN_FIRST_IMPORT_TRANSACTIONS } from "../jobs/first-import-summary.js";
 import { requireAuth } from "../middleware/auth.js";
+import { runAfterResponse } from "../lib/background.js";
 import { logger } from "../lib/logger.js";
 
 export const importsRouter = Router();
@@ -123,23 +124,25 @@ importsRouter.post("/:id/process", async (req, res) => {
   await prisma.transactionImport.update({ where: { id: record.id }, data: { status: ImportStatus.PROCESSING, errorMessage: null } });
   const filename = record.originalName ?? "import";
   if (isPdfImport(record)) {
-    void processPdfStatement(ownerClerkId, { id: record.id, objectKey })
-      .then(async () => {
-        const [saved, reviewCount] = await Promise.all([
-          prisma.transactionImport.findUnique({ where: { id: record.id }, select: { rowCount: true } }),
-          prisma.transactionReviewItem.count({ where: { importId: record.id, ownerClerkId } }),
-        ]);
-        const rowCount = saved?.rowCount ?? reviewCount;
-        // The first import is summarised later instead; see claimsFirstImportSummary.
-        if (await claimsFirstImportSummary(ownerClerkId, record.id, rowCount)) return;
-        await notifyImportComplete(ownerClerkId, { filename, rowCount, reviewCount });
-      })
-      .catch(async (error) => {
-        const message = error instanceof Error ? error.message : "PDF statement processing failed.";
-        logger.error({ importId: record.id, error: message }, "PDF bank statement job failed");
-        await prisma.transactionImport.update({ where: { id: record.id }, data: { status: ImportStatus.FAILED, errorMessage: message } });
-        await notifyImportComplete(ownerClerkId, { filename, rowCount: 0, reviewCount: 0, failed: message });
-      });
+    runAfterResponse(
+      processPdfStatement(ownerClerkId, { id: record.id, objectKey })
+        .then(async () => {
+          const [saved, reviewCount] = await Promise.all([
+            prisma.transactionImport.findUnique({ where: { id: record.id }, select: { rowCount: true } }),
+            prisma.transactionReviewItem.count({ where: { importId: record.id, ownerClerkId } }),
+          ]);
+          const rowCount = saved?.rowCount ?? reviewCount;
+          // The first import is summarised later instead; see claimsFirstImportSummary.
+          if (await claimsFirstImportSummary(ownerClerkId, record.id, rowCount)) return;
+          await notifyImportComplete(ownerClerkId, { filename, rowCount, reviewCount });
+        })
+        .catch(async (error) => {
+          const message = error instanceof Error ? error.message : "PDF statement processing failed.";
+          logger.error({ importId: record.id, error: message }, "PDF bank statement job failed");
+          await prisma.transactionImport.update({ where: { id: record.id }, data: { status: ImportStatus.FAILED, errorMessage: message } });
+          await notifyImportComplete(ownerClerkId, { filename, rowCount: 0, reviewCount: 0, failed: message });
+        }),
+    );
     res.status(202).json({ data: { importId: record.id, jobId: record.id, status: ImportStatus.PROCESSING } });
     return;
   }
@@ -148,9 +151,9 @@ importsRouter.post("/:id/process", async (req, res) => {
     // A statement is one of the four things that can supply half a cash-out.
     // Not awaited past the response: detection is advisory and a provider
     // outage must not turn a successful import into a failed one.
-    void runStablecoinDetection(ownerClerkId);
+    runAfterResponse(runStablecoinDetection(ownerClerkId));
     if (!(await claimsFirstImportSummary(ownerClerkId, record.id, rowCount))) {
-      void notifyImportComplete(ownerClerkId, { filename, rowCount, reviewCount });
+      runAfterResponse(notifyImportComplete(ownerClerkId, { filename, rowCount, reviewCount }));
     }
     res.json({ data: { importId: record.id, rowCount, reviewCount } });
   } catch (error) {

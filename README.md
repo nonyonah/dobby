@@ -37,6 +37,13 @@ npm run dev             # http://localhost:3000
 Dobby is a personal finance and bookkeeping workspace — income, expenses,
 budgets, transactions, insights, and tax readiness in one calm interface.
 
+## Deployment
+
+Both apps deploy together on Vercel. `vercel.json` defines a Next.js `web`
+service and an Express `api` service, routes `/v1/*` and `/health*` to the API,
+and runs the cron scheduler as a daemon. See `api/README.md` for the API
+environment variables Vercel needs.
+
 Built with Next.js (App Router), React, TypeScript, Tailwind CSS v4,
 shadcn/ui primitives on Base UI, Recharts, Phosphor icons, and Motion.
 

@@ -4,12 +4,27 @@
     "web": {
       "root": "web",
       "framework": "nextjs"
+    },
+    "api": {
+      "root": "api",
+      "entrypoint": "Dockerfile",
+      "functions": {
+        "**/*": { "maxDuration": "max" }
+      }
+    }
+  },
+  "daemons": {
+    "scheduler": {
+      "root": "api",
+      "entrypoint": "Dockerfile",
+      "command": ["node", "dist/worker.js"],
+      "instances": { "iad1": 1 }
     }
   },
   "rewrites": [
-    { "source": "/v1/:path*", "destination": "https://dobby-production-c0ce.up.railway.app/v1/:path*" },
-    { "source": "/health", "destination": "https://dobby-production-c0ce.up.railway.app/health" },
-    { "source": "/health/:path*", "destination": "https://dobby-production-c0ce.up.railway.app/health/:path*" },
+    { "source": "/v1/:path*", "destination": { "service": "api" } },
+    { "source": "/health", "destination": { "service": "api" } },
+    { "source": "/health/:path*", "destination": { "service": "api" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ],
   "headers": [
