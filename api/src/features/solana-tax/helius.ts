@@ -2,6 +2,7 @@ import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 import { alchemyConfigured, getSolanaWalletTransfers } from "../../providers/alchemy.js";
 import type { BaseAssetTransfer } from "../../providers/alchemy.js";
+import { SOL_MINT } from "./normalize.js";
 import type { HeliusTransaction } from "./types.js";
 
 const HELIUS_TX_BASE = "https://api.helius.xyz/v0/addresses";
@@ -32,6 +33,7 @@ export type WalletHistory = {
   transactions: HeliusTransaction[];
   truncated: boolean;
   metadata: Map<string, { symbol: string; name: string }>;
+  provider: "helius" | "alchemy" | "public-rpc";
 };
 
 /**
@@ -344,18 +346,83 @@ export async function fetchWalletHistory(
       transactions,
       truncated: transactions.length >= 2_500,
       metadata: await resolveTokenMetadata(mints),
+      provider,
     };
   }
 
   if (provider === "alchemy") {
     const transfers = await getSolanaWalletTransfers(address);
     const { transactions, metadata } = transfersToTransactions(transfers, cutoffSeconds);
-    onPage(transactions.length);
-    return { transactions, truncated: false, metadata };
+    if (transactions.length > 0) {
+      onPage(transactions.length);
+      return { transactions, truncated: false, metadata, provider };
+    }
+    // A configured key does not guarantee Solana is enabled on the Alchemy
+    // app. The provider reports that as an empty page, which used to leave the
+    // wallet with no history at all; read the same address over public RPC.
+    logger.warn({ address }, "solana history: Alchemy returned no transfers; falling back to public RPC");
   }
 
   const transactions = await fetchPublicRpcHistory(address, cutoffSeconds, onPage);
-  return { transactions, truncated: transactions.length >= PUBLIC_HISTORY_LIMIT, metadata: new Map() };
+  const mints = [
+    ...new Set(
+      transactions.flatMap((tx) =>
+        (tx.tokenTransfers ?? []).map((transfer) => transfer.mint).filter((mint): mint is string => Boolean(mint)),
+      ),
+    ),
+  ];
+  return {
+    transactions,
+    truncated: transactions.length >= PUBLIC_HISTORY_LIMIT,
+    metadata: await resolveTokenMetadata(mints),
+    provider: "public-rpc",
+  };
+}
+
+/**
+ * The same history in the transfer shape the wallet page renders. Used by the
+ * wallet summary, which used to go straight to Alchemy and show "no activity"
+ * whenever Solana was disabled on the app.
+ */
+export async function fetchSolanaTransfers(
+  address: string,
+  cutoffSeconds: number,
+): Promise<{ transfers: BaseAssetTransfer[]; provider: WalletHistory["provider"] }> {
+  const history = await fetchWalletHistory(address, cutoffSeconds, () => {});
+  const transfers: BaseAssetTransfer[] = [];
+
+  for (const transaction of history.transactions) {
+    for (const transfer of transaction.tokenTransfers ?? []) {
+      const mint = transfer.mint ?? "";
+      const value = Number(transfer.tokenAmount ?? 0);
+      if (!mint || !(value > 0)) continue;
+      const known = history.metadata.get(mint);
+      transfers.push({
+        hash: transaction.signature,
+        from: transfer.fromUserAccount || "",
+        to: transfer.toUserAccount || "",
+        value,
+        asset: known?.symbol ?? `${mint.slice(0, 4)}…${mint.slice(-4)}`,
+        rawContract: { address: mint },
+        metadata: { blockTimestamp: transaction.timestamp },
+      });
+    }
+    for (const transfer of transaction.nativeTransfers ?? []) {
+      const value = Number(transfer.amount ?? 0) / 1e9;
+      if (!(value > 0)) continue;
+      transfers.push({
+        hash: transaction.signature,
+        from: transfer.fromUserAccount || "",
+        to: transfer.toUserAccount || "",
+        value,
+        asset: "SOL",
+        rawContract: { address: SOL_MINT },
+        metadata: { blockTimestamp: transaction.timestamp },
+      });
+    }
+  }
+
+  return { transfers, provider: history.provider };
 }
 
 type DasAsset = {

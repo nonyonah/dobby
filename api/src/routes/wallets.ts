@@ -5,7 +5,8 @@ import { prisma } from "../lib/prisma.js";
 import { syncWalletTransfers, syncWallets } from "../stablecoin/wallet-sync.js";
 import { detectStablecoinEvents } from "../stablecoin/detect.js";
 import { getBlockscoutAddressSummary } from "../lib/blockscout.js";
-import { alchemyConfigured, getBaseWalletTransfers, getSolanaWalletTransfers } from "../providers/alchemy.js";
+import { alchemyConfigured, getBaseWalletTransfers } from "../providers/alchemy.js";
+import { fetchSolanaTransfers } from "../features/solana-tax/helius.js";
 import { requireAuth } from "../middleware/auth.js";
 import { assertWalletCapacity } from "../middleware/plan.js";
 
@@ -169,8 +170,9 @@ walletsRouter.get("/:id/summary", async (req, res) => {
     res.json({ data: { chain: wallet.chain, address: wallet.address, provider: "alchemy", transfers: await getBaseWalletTransfers(wallet.address) } });
     return;
   }
-  if (wallet.chain === Chain.SOLANA && alchemyConfigured("solana")) {
-    res.json({ data: { chain: wallet.chain, address: wallet.address, provider: "alchemy", transfers: await getSolanaWalletTransfers(wallet.address) } });
+  if (wallet.chain === Chain.SOLANA) {
+    const { transfers, provider } = await fetchSolanaTransfers(wallet.address, 0);
+    res.json({ data: { chain: wallet.chain, address: wallet.address, provider, transfers } });
     return;
   }
   res.json({ data: await getBlockscoutAddressSummary(wallet.chain, wallet.address) });

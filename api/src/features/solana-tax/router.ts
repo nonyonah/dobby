@@ -57,6 +57,18 @@ solanaTaxRouter.get("/:walletId", async (req, res) => {
     const { records } = normalizeTransactions(history.transactions, wallet.address, history.metadata);
     const pricing = await priceWalletRecords(records, () => {});
     const { summary, tax } = await summarizeImport(ownerClerkId, records);
+    logger.info(
+      {
+        walletId: wallet.id,
+        provider: solanaHistoryProvider(),
+        records: records.length,
+        priced: summary.pricedCount,
+        unavailable: summary.unavailableCount,
+        totalInNgn: summary.totalInNgn,
+        totalOutNgn: summary.totalOutNgn,
+      },
+      "solana wallet priced",
+    );
 
     res.json({
       data: {
