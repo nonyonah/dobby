@@ -70,11 +70,15 @@ export function WalletTaxAnalysis({ walletId }: { walletId: string }) {
       const tokenRows = [...byToken.values()].sort((left, right) => right.valueNgn - left.valueNgn);
       setTokens(tokenRows);
 
-      const reply = await api.post<{ data: { analysis: string } }>("/v1/solana-tax/analysis", {
-        ...result.summary,
-        taxYearLabel: result.tax.taxYearLabel,
-        tokens: tokenRows,
-      });
+      const reply = await api.post<{ data: { analysis: string } }>(
+        "/v1/solana-tax/analysis",
+        {
+          ...result.summary,
+          taxYearLabel: result.tax.taxYearLabel,
+          tokens: tokenRows,
+        },
+        { timeoutMs: 90_000 },
+      );
       setAnalysis(reply.data.analysis);
       setState("ready");
     } catch (caught) {
