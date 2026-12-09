@@ -95,9 +95,17 @@ const analysisSchema = z.object({
   transactionCount: z.number().int().min(0),
   unavailableCount: z.number().int().min(0),
   taxYearLabel: z.string().trim().min(1).max(80),
-  topOutflows: z
-    .array(z.object({ symbol: z.string().trim().min(1).max(24), valueNgn: z.number().finite().min(0) }))
-    .max(5)
+  tokens: z
+    .array(
+      z.object({
+        symbol: z.string().trim().min(1).max(24),
+        received: z.number().finite().min(0),
+        sent: z.number().finite().min(0),
+        valueNgn: z.number().finite().min(0),
+        priced: z.boolean(),
+      }),
+    )
+    .max(80)
     .default([]),
 });
 
@@ -109,8 +117,15 @@ solanaTaxRouter.post("/analysis", async (req, res) => {
     return;
   }
   const input = parsed.data;
-  const outflows = input.topOutflows.length
-    ? input.topOutflows.map((item) => `${item.symbol}: ${item.valueNgn.toFixed(0)} NGN`).join(", ")
+  const tokens = input.tokens.length
+    ? input.tokens
+        .map(
+          (token) =>
+            `${token.symbol} (received ${token.received}, sent ${token.sent}, ${
+              token.priced ? `${token.valueNgn.toFixed(0)} NGN priced` : "no CoinGecko quote"
+            })`,
+        )
+        .join("; ")
     : "none priced";
   const analysis = await generateGatewaySummary(
     `Analyze this Solana wallet for a user in Nigeria over the last 12 months. ` +
@@ -118,9 +133,9 @@ solanaTaxRouter.post("/analysis", async (req, res) => {
       `Total sent: ${input.totalOutNgn.toFixed(0)} NGN. Yield / investment income: ${input.yieldNgn.toFixed(0)} NGN. ` +
       `Estimated tax: ${input.estimatedTaxNgn.toFixed(0)} NGN. Stamp-duty reference on conversions: ${input.stampDutyNgn.toFixed(0)} NGN. ` +
       `Priced movements: ${input.transactionCount}; unpriced movements: ${input.unavailableCount}. ` +
-      `Largest outflows: ${outflows}. ` +
+      `Every token this wallet received or sent: ${tokens}. ` +
       `Write a detailed but concise analysis in three short sections: what came in, what went out, and what it means for tax. ` +
-      `Call out the share of activity represented by yield, and note when unpriced movements limit the picture. ` +
+      `Mention every token in the list, including unpriced tokens. Call out the share of activity represented by yield, and note when unpriced movements limit the picture. ` +
       `Return plain text with short labeled lines, no markdown. ` +
       `Do not invent transactions or amounts. This is an informational estimate, not tax advice.`,
   );
