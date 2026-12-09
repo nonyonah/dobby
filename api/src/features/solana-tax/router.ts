@@ -139,6 +139,7 @@ solanaTaxRouter.post("/analysis", async (req, res) => {
       `Return plain text with short labeled lines, no markdown. ` +
       `Do not invent transactions or amounts. This is an informational estimate, not tax advice.`,
   );
+  logger.info({ tokens: input.tokens.length, analysisLength: analysis.length }, "solana wallet analysis generated");
   res.json({ data: { analysis } });
 });
 
