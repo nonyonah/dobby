@@ -18,6 +18,16 @@ export type WalletRecord = {
   categoryName: string | null;
 };
 
+/** What a read actually covered, so partial history is never shown as a year. */
+export type HistoryCoverage = {
+  provider: "helius" | "alchemy" | "public-rpc";
+  fullHistory: boolean;
+  oldestAt: string | null;
+  truncated: boolean;
+  scanned: number;
+  failed: number;
+};
+
 export type SolanaTaxResult = {
   walletId: string;
   address: string;
@@ -44,6 +54,7 @@ export type SolanaTaxResult = {
     notes: string[];
     filingDeadline: string;
   };
+  coverage?: HistoryCoverage;
   records: WalletRecord[];
   attribution: string;
 };
