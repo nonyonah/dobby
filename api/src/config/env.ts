@@ -36,6 +36,8 @@ const envSchema = z.object({
   // absent the existing Alchemy provider's transfers are priced instead.
   COINGECKO_API_KEY: optionalString,
   SOLANA_RPC_KEY: optionalString,
+  /** Overrides the keyless Solana RPC used when no history provider is set. */
+  SOLANA_PUBLIC_RPC_URL: optionalString,
   COMPOSIO_API_KEY: z.string().min(1).optional(),
   COMPOSIO_AUTH_CONFIG_GMAIL: z.string().min(1).optional(),
   COMPOSIO_AUTH_CONFIG_OUTLOOK: z.string().min(1).optional(),

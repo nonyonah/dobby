@@ -80,6 +80,7 @@ solanaTaxRouter.get("/:walletId", async (req, res) => {
         ngnPerUsd: pricing.ngnPerUsd,
         summary,
         tax,
+        coverage: history.coverage,
         records,
         attribution: "Data by Coingecko API",
       },
@@ -107,6 +108,20 @@ const analysisSchema = z.object({
   transactionCount: z.number().int().min(0),
   unavailableCount: z.number().int().min(0),
   taxYearLabel: z.string().trim().min(1).max(80),
+  /**
+   * What the figures actually cover. Without it the model describes a partial
+   * read as a full year, which is the one thing a tax explanation must not do.
+   */
+  coverage: z
+    .object({
+      provider: z.enum(["helius", "alchemy", "public-rpc"]),
+      fullHistory: z.boolean(),
+      oldestAt: z.string().nullable(),
+      truncated: z.boolean(),
+      scanned: z.number().int().min(0),
+      failed: z.number().int().min(0),
+    })
+    .optional(),
   tokens: z
     .array(
       z.object({
@@ -129,6 +144,15 @@ solanaTaxRouter.post("/analysis", async (req, res) => {
     return;
   }
   const input = parsed.data;
+  const coverage = input.coverage;
+  const reach =
+    coverage && !coverage.fullHistory
+      ? `This read came from a keyless Solana RPC, which only exposes recent history${
+          coverage.oldestAt ? ` back to ${coverage.oldestAt.slice(0, 10)}` : ""
+        }, and ${coverage.truncated ? "it stopped before the window start" : "it reached the window start"}. `
+      : coverage?.truncated
+        ? "This read stopped before the window start, so older movements are missing. "
+        : "";
   const tokens = input.tokens.length
     ? input.tokens
         .map(
@@ -145,11 +169,13 @@ solanaTaxRouter.post("/analysis", async (req, res) => {
       `Total sent: ${input.totalOutNgn.toFixed(0)} NGN. Yield / investment income: ${input.yieldNgn.toFixed(0)} NGN. ` +
       `Estimated tax: ${input.estimatedTaxNgn.toFixed(0)} NGN. Stamp-duty reference on conversions: ${input.stampDutyNgn.toFixed(0)} NGN. ` +
       `Priced movements: ${input.transactionCount}; unpriced movements: ${input.unavailableCount}. ` +
+      reach +
       `Every token this wallet received or sent: ${tokens}. ` +
       `Write a detailed but concise analysis in three short sections: what came in, what went out, and what it means for tax. ` +
       `Mention every token in the list, including unpriced tokens. Call out the share of activity represented by yield, and note when unpriced movements limit the picture. ` +
       `Return plain text with short labeled lines, no markdown. ` +
-      `Do not invent transactions or amounts. This is an informational estimate, not tax advice.`,
+      `Do not invent transactions or amounts. When the figures are zero, say plainly that no priced movement was found in the covered window instead of guessing at activity. ` +
+      `This is an informational estimate, not tax advice.`,
   );
   const fallback =
     `Money in: ${input.totalInNgn.toFixed(0)} NGN across ${input.transactionCount} priced movements.\n` +

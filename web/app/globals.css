@@ -213,6 +213,8 @@
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* coss Skeleton shimmer; the keyframes live at the end of this file. */
   --animate-skeleton: skeleton 2s -1s infinite linear;
+  /* Short entrance for content that resolves into a dialog or panel. */
+  --animate-fade-up: fade-up 220ms var(--ease-out) both;
 
   /* shadcn / beUI semantic colors */
   --color-background: var(--background);
@@ -596,6 +598,18 @@ button:not([data-slot="button"]):active:not(:disabled) {
   }
   .scrollbar-hide {
     scrollbar-width: none;
+  }
+}
+
+/* Content that arrives after a wait enters from just below its final spot. */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 

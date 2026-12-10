@@ -6,8 +6,30 @@ import { SOL_MINT } from "./normalize.js";
 import type { HeliusTransaction } from "./types.js";
 
 const HELIUS_TX_BASE = "https://api.helius.xyz/v0/addresses";
-const PUBLIC_RPC = "https://api.mainnet-beta.solana.com";
-const PUBLIC_HISTORY_LIMIT = 120;
+
+/**
+ * Keyless Solana RPCs, best first.
+ *
+ * The official endpoint meters aggressively — a wallet with a few hundred
+ * transactions trips it partway through a read, and the old reader swallowed
+ * those failures as "no transaction". PublicNode answers the same calls with a
+ * far higher ceiling, so it leads and the official endpoint stays as the last
+ * resort.
+ */
+const PUBLIC_RPC_ENDPOINTS = [
+  env.SOLANA_PUBLIC_RPC_URL ?? "https://solana-rpc.publicnode.com",
+  "https://api.mainnet-beta.solana.com",
+];
+/** How many signatures a keyless read will fetch transactions for. */
+const PUBLIC_HISTORY_LIMIT = 500;
+/** Wall-clock budget for those fetches, so one slow wallet cannot stall the page. */
+const PUBLIC_FETCH_BUDGET_MS = 45_000;
+/**
+ * SOL below this is transaction fee, not a movement. A signature costs 5,000
+ * lamports, so a transaction that only moved SOL around inside one account
+ * (or only paid a fee) must not appear as money sent.
+ */
+const FEE_DUST_SOL = 1e-6;
 
 export class SolanaImportConfigError extends Error {
   readonly code = "SOLANA_IMPORT_NOT_CONFIGURED";
@@ -29,12 +51,44 @@ export function solanaHistoryProvider(): "helius" | "alchemy" | "public-rpc" {
   return "public-rpc";
 }
 
+export type HistoryCoverage = {
+  provider: "helius" | "alchemy" | "public-rpc";
+  /** True when the provider can serve a full year instead of a recent slice. */
+  fullHistory: boolean;
+  /** The oldest transaction actually read, or null when there were none. */
+  oldestAt: string | null;
+  /** True when the read stopped short of the requested window start. */
+  truncated: boolean;
+  /** Transactions read from the provider. */
+  scanned: number;
+  /** Transactions the provider refused; their amounts are missing from totals. */
+  failed: number;
+};
+
 export type WalletHistory = {
   transactions: HeliusTransaction[];
-  truncated: boolean;
   metadata: Map<string, { symbol: string; name: string }>;
-  provider: "helius" | "alchemy" | "public-rpc";
+  coverage: HistoryCoverage;
 };
+
+function coverageFor(
+  provider: HistoryCoverage["provider"],
+  transactions: HeliusTransaction[],
+  options: { fullHistory: boolean; truncated: boolean; scanned?: number; failed?: number },
+): HistoryCoverage {
+  const oldest = transactions.reduce<number | null>(
+    (value, transaction) => (value === null || transaction.timestamp < value ? transaction.timestamp : value),
+    null,
+  );
+  return {
+    provider,
+    fullHistory: options.fullHistory,
+    oldestAt: oldest === null ? null : new Date(oldest * 1000).toISOString(),
+    truncated: options.truncated,
+    scanned: options.scanned ?? transactions.length,
+    failed: options.failed ?? 0,
+  };
+}
 
 /**
  * Helius' Enhanced Transactions endpoint, newest first.
@@ -166,6 +220,8 @@ type RpcTransaction = {
   blockTime?: number | null;
   meta?: {
     err?: unknown;
+    /** Signature fee in lamports. Charged to the fee payer, not a transfer. */
+    fee?: number;
     preBalances?: number[];
     postBalances?: number[];
     preTokenBalances?: RpcTokenBalance[];
@@ -182,18 +238,49 @@ type RpcTransaction = {
 };
 
 let rpcId = 0;
+let rpcEndpoint = 0;
+
+/**
+ * One JSON-RPC call, retried across the endpoint list.
+ *
+ * A 429 is the normal answer from a public endpoint under load, not a fact
+ * about the wallet. Retrying on it is the difference between "this wallet has
+ * 10 transactions" and the 500 it actually has.
+ */
 async function publicRpc<T>(method: string, params: unknown[]): Promise<T> {
-  const response = await fetch(PUBLIC_RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: (rpcId += 1), method, params }),
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!response.ok) throw new Error(`Solana RPC returned ${response.status}`);
-  const body = (await response.json()) as { result?: T; error?: { message?: string } };
-  if (body.error) throw new Error(body.error.message ?? "Solana RPC request failed.");
-  if (body.result === undefined) throw new Error("Solana RPC returned no result.");
-  return body.result;
+  let lastError: Error = new Error("Solana RPC request failed.");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const endpoint = PUBLIC_RPC_ENDPOINTS[(rpcEndpoint + attempt) % PUBLIC_RPC_ENDPOINTS.length]!;
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: (rpcId += 1), method, params }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok) {
+        lastError = new Error(`Solana RPC returned ${response.status}`);
+        if (response.status === 429 || response.status >= 500) {
+          await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt));
+          continue;
+        }
+        throw lastError;
+      }
+      const body = (await response.json()) as { result?: T; error?: { message?: string }; id?: number };
+      if (body.error) {
+        lastError = new Error(body.error.message ?? "Solana RPC request failed.");
+        await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt));
+        continue;
+      }
+      if (body.result === undefined) throw new Error("Solana RPC returned no result.");
+      rpcEndpoint = (rpcEndpoint + attempt) % PUBLIC_RPC_ENDPOINTS.length;
+      return body.result;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt));
+    }
+  }
+  throw lastError;
 }
 
 const YIELD_PROGRAMS = new Set([
@@ -210,13 +297,19 @@ function parsedTransactionToHelius(signature: string, tx: RpcTransaction, wallet
   const keys = (tx.transaction?.message?.accountKeys ?? []).map((key) => (typeof key === "string" ? key : key.pubkey ?? ""));
   const index = keys.indexOf(wallet);
 
+  const feePayer = typeof keys[0] === "string" ? keys[0] : "";
+  const feeSol = feePayer === wallet ? Number(tx.meta?.fee ?? 0) / 1e9 : 0;
+
   const nativeTransfers: NonNullable<HeliusTransaction["nativeTransfers"]> = [];
   if (index >= 0) {
     const pre = tx.meta?.preBalances?.[index];
     const post = tx.meta?.postBalances?.[index];
     if (typeof pre === "number" && typeof post === "number") {
-      const delta = (post - pre) / 1e9;
-      if (Math.abs(delta) > 1e-9) {
+      // Paying the fee is not a transfer. Without this every signature a
+      // wallet approves — including the spam and bot traffic that dominates an
+      // active address — became a "sent" row worth one kobo.
+      const delta = (post - pre) / 1e9 + feeSol;
+      if (Math.abs(delta) > FEE_DUST_SOL) {
         nativeTransfers.push(
           delta > 0
             ? { fromUserAccount: "", toUserAccount: wallet, amount: Math.abs(delta) * 1e9 }
@@ -281,13 +374,22 @@ function parsedTransactionToHelius(signature: string, tx: RpcTransaction, wallet
  * second and every signature needs its own call, so this reads the newest
  * capped window rather than pretending to be a full-history provider.
  */
+type PublicRpcHistory = {
+  transactions: HeliusTransaction[];
+  scanned: number;
+  failed: number;
+  /** True only when the walk reached the window start and read every signature it found. */
+  complete: boolean;
+};
+
 async function fetchPublicRpcHistory(
   address: string,
   cutoffSeconds: number,
   onPage: (fetched: number) => void,
-): Promise<HeliusTransaction[]> {
+): Promise<PublicRpcHistory> {
   const signatures: Array<{ signature: string; blockTime?: number | null }> = [];
   let before: string | undefined;
+  let reachedCutoff = false;
 
   while (signatures.length < PUBLIC_HISTORY_LIMIT) {
     const page = await publicRpc<Array<{ signature: string; blockTime?: number | null }>>("getSignaturesForAddress", [
@@ -301,29 +403,57 @@ async function fetchPublicRpcHistory(
       if (signatures.length >= PUBLIC_HISTORY_LIMIT) break;
     }
     const oldest = page[page.length - 1];
-    if (!oldest || (typeof oldest.blockTime === "number" && oldest.blockTime < cutoffSeconds) || page.length < 1000) break;
+    if (!oldest || (typeof oldest.blockTime === "number" && oldest.blockTime < cutoffSeconds)) {
+      reachedCutoff = true;
+      break;
+    }
+    if (page.length < 1000) {
+      reachedCutoff = true;
+      break;
+    }
     before = oldest.signature;
   }
 
+  const startedAt = Date.now();
   const transactions: HeliusTransaction[] = [];
-  for (let index = 0; index < signatures.length; index += 6) {
-    const chunk = signatures.slice(index, index + 6);
+  let scanned = 0;
+  let failed = 0;
+  let exhausted = false;
+
+  for (let index = 0; index < signatures.length; index += 8) {
+    if (Date.now() - startedAt > PUBLIC_FETCH_BUDGET_MS) {
+      exhausted = true;
+      break;
+    }
+    const chunk = signatures.slice(index, index + 8);
     const settled = await Promise.allSettled(
       chunk.map(async (entry) => {
         const tx = await publicRpc<RpcTransaction>("getTransaction", [
           entry.signature,
           { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "confirmed" },
         ]);
+        scanned += 1;
         return parsedTransactionToHelius(entry.signature, tx, address);
       }),
     );
     for (const result of settled) {
-      if (result.status === "fulfilled" && result.value) transactions.push(result.value);
+      if (result.status === "rejected") {
+        // Counted, never hidden: a dropped transaction is a hole in the totals
+        // and the caller has to be able to say so.
+        failed += 1;
+        continue;
+      }
+      if (result.value) transactions.push(result.value);
     }
     onPage(transactions.length);
   }
 
-  return transactions;
+  return {
+    transactions,
+    scanned,
+    failed,
+    complete: reachedCutoff && !exhausted && failed === 0 && signatures.length < PUBLIC_HISTORY_LIMIT,
+  };
 }
 
 export async function fetchWalletHistory(
@@ -344,9 +474,8 @@ export async function fetchWalletHistory(
     ];
     return {
       transactions,
-      truncated: transactions.length >= 2_500,
       metadata: await resolveTokenMetadata(mints),
-      provider,
+      coverage: coverageFor(provider, transactions, { fullHistory: true, truncated: transactions.length >= 2_500 }),
     };
   }
 
@@ -355,7 +484,11 @@ export async function fetchWalletHistory(
     const { transactions, metadata } = transfersToTransactions(transfers, cutoffSeconds);
     if (transactions.length > 0) {
       onPage(transactions.length);
-      return { transactions, truncated: false, metadata, provider };
+      return {
+        transactions,
+        metadata,
+        coverage: coverageFor(provider, transactions, { fullHistory: true, truncated: false }),
+      };
     }
     // A configured key does not guarantee Solana is enabled on the Alchemy
     // app. The provider reports that as an empty page, which used to leave the
@@ -363,19 +496,23 @@ export async function fetchWalletHistory(
     logger.warn({ address }, "solana history: Alchemy returned no transfers; falling back to public RPC");
   }
 
-  const transactions = await fetchPublicRpcHistory(address, cutoffSeconds, onPage);
+  const history = await fetchPublicRpcHistory(address, cutoffSeconds, onPage);
   const mints = [
     ...new Set(
-      transactions.flatMap((tx) =>
+      history.transactions.flatMap((tx) =>
         (tx.tokenTransfers ?? []).map((transfer) => transfer.mint).filter((mint): mint is string => Boolean(mint)),
       ),
     ),
   ];
   return {
-    transactions,
-    truncated: transactions.length >= PUBLIC_HISTORY_LIMIT,
+    transactions: history.transactions,
     metadata: await resolveTokenMetadata(mints),
-    provider: "public-rpc",
+    coverage: coverageFor("public-rpc", history.transactions, {
+      fullHistory: false,
+      truncated: !history.complete,
+      scanned: history.scanned,
+      failed: history.failed,
+    }),
   };
 }
 
@@ -387,7 +524,7 @@ export async function fetchWalletHistory(
 export async function fetchSolanaTransfers(
   address: string,
   cutoffSeconds: number,
-): Promise<{ transfers: BaseAssetTransfer[]; provider: WalletHistory["provider"] }> {
+): Promise<{ transfers: BaseAssetTransfer[]; provider: HistoryCoverage["provider"] }> {
   const history = await fetchWalletHistory(address, cutoffSeconds, () => {});
   const transfers: BaseAssetTransfer[] = [];
 
@@ -422,7 +559,7 @@ export async function fetchSolanaTransfers(
     }
   }
 
-  return { transfers, provider: history.provider };
+  return { transfers, provider: history.coverage.provider };
 }
 
 type DasAsset = {
